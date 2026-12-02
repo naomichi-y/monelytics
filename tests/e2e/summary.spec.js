@@ -36,7 +36,10 @@ test.describe('集計', () => {
     await expect(reportTable(page).getByText('食料品').first()).toBeVisible();
 
     await page.getByRole('tab', { name: 'カレンダー' }).click();
-    await expect(page.locator('#tabs')).toContainText('日');
+    // カレンダーにしかない要素で待つ。集計表のタブは切り替えたあとも DOM に
+    // 残り、見出しに「N日まで」を持つので、'日' の文字を探すだけでは
+    // カレンダーが届いていなくても通る。
+    await expect(page.locator('#tabs .amount-row').first()).toBeVisible();
 
     await page.getByRole('tab', { name: 'ランキング' }).click();
     await expect(page.locator('#tabs')).toContainText('E2E スーパー');
@@ -87,7 +90,7 @@ test.describe('集計', () => {
     await page.goto(`/summary/monthly?date_month=${formatMonth(new Date())}`);
 
     await page.getByRole('tab', { name: 'カレンダー' }).click();
-    await expect(page.locator('#tabs')).toContainText('日');
+    await expect(page.locator('#tabs .amount-row').first()).toBeVisible();
 
     // 月の選択は変更と同時に送信される。
     const previous = formatMonth(new Date(new Date().setDate(0)));
@@ -736,7 +739,7 @@ test.describe('集計', () => {
 
     // カレンダーは月で描くタブ。範囲のままでも開けること。
     await page.getByRole('tab', { name: 'カレンダー' }).click();
-    await expect(page.locator('#tabs')).toContainText('日');
+    await expect(page.locator('#tabs .amount-row').first()).toBeVisible();
   });
 
   /**
