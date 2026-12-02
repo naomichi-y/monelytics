@@ -3,7 +3,7 @@
         $(function() {
             var doSubmit = function doSubmit() {
                 // クレジットカードの値取得
-                var creditFlag = $("#credit_flag").prop("checked") ? 1 : 0;
+                var creditFlag = $("#credit_flag_use").prop("checked") ? 1 : 0;
 
                 $.put("/settings/activityCategoryItem/{{$id}}",
                     {
