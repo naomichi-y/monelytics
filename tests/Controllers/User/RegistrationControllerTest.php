@@ -2,6 +2,7 @@
 namespace Tests\Controllers\User;
 
 use Auth;
+use Session;
 use Hash;
 
 use Tests\TestCase;
@@ -194,5 +195,21 @@ class RegistrationControllerTest extends TestCase {
         $this->assertTrue(Auth::guest());
 
         $this->assertEquals($this->user->find(1), null);
+    }
+
+    /**
+     * 退会は Auth::logout() を直接呼んでいて、ログアウトで直した
+     * 「セッションを作り直す」処理を通っていなかった。同じ後始末が要る
+     * 出口が 2 つあり、片方だけ直っていた。
+     */
+    public function testWithdrawalDiscardsTheSession()
+    {
+        $this->login();
+        $this->withSession(['probe' => 'alive']);
+
+        $this->call('POST', '/user/withdrawal');
+
+        $this->assertTrue(Auth::guest());
+        $this->assertNull(Session::get('probe'), '退会前のセッションの値が残っている');
     }
 }
