@@ -98,6 +98,12 @@ class ActivityCategoryController extends \App\Http\Controllers\Controller {
     {
         $activity_category = $this->activity_category->find(Auth::id(), $id);
 
+        // 他人の id や存在しない id では null が返る。そのまま下で
+        // cost_type を読むと 500 になる。小項目の側は findOrFail で 404。
+        if ($activity_category === null) {
+            abort(404);
+        }
+
         $data = [];
         $data['id'] = $id;
         $data['activity_category'] = $activity_category;

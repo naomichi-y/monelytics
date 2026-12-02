@@ -82,6 +82,40 @@ class ActivityCategoryControllerTest extends TestCase {
         $this->assertEquals($this->activity_category->all()->count(), $default_count);
     }
 
+    /**
+     * 区分に定数以外の値を入れさせない。保存できてしまうと、その大項目は
+     * 一覧に出ないので消すことも直すこともできず、小項目の画面と月別集計が
+     * 開けなくなる。
+     */
+    public function testStoreRejectsUnknownTypes()
+    {
+        $this->login();
+        $default_count = $this->activity_category->all()->count();
+
+        $this->assertInvalidAjaxResponse('POST', '/settings/activityCategory', [
+            'category_name' => 'test',
+            'cost_type' => 3,
+            'balance_type' => ActivityCategory::BALANCE_TYPE_EXPENSE
+        ]);
+        $this->assertInvalidAjaxResponse('POST', '/settings/activityCategory', [
+            'category_name' => 'test',
+            'cost_type' => ActivityCategory::COST_TYPE_VARIABLE,
+            'balance_type' => 'abc'
+        ]);
+
+        $this->assertEquals($this->activity_category->all()->count(), $default_count);
+    }
+
+    /**
+     * 存在しない大項目の編集画面は 404。以前は null の cost_type を読んで
+     * 500 になっていた。
+     */
+    public function testEditOfMissingCategoryIsNotFound()
+    {
+        $this->login();
+        $this->call('GET', '/settings/activityCategory/999999/edit')->assertNotFound();
+    }
+
     public function testEdit()
     {
         $this->assertUserOnlyContent('GET', '/settings/activityCategory/1/edit');
