@@ -29,7 +29,9 @@
                         {{{Html::collection_to_string($activity_category->activityCategoryItems, 'item_name')}}}
                         </p>
                     </td>
-                    <td>{{nl2br(e($activity_category->content))}}</td>
+                    {{-- e() で逃がした後に nl2br を掛けているので、{{ }} でもう一度
+                         逃がさない。二重に逃がすと改行が「<br />」という文字で出る。 --}}
+                    <td>{!! nl2br(e($activity_category->content)) !!}</td>
                     <td class="text-center">
                         @if ($activity_category->balance_type == App\Models\ActivityCategory::BALANCE_TYPE_EXPENSE)
                             支出
