@@ -329,6 +329,45 @@ test('カレンダーで土日に印が付き、日付に枠を描かない', as
   await expect(day).toHaveCSS('border-top-width', '0px');
 });
 
+/**
+ * 選択中の日は背景だけをベージュへ替えてあり、文字は base テーマの白の
+ * ままだった。実測で rgb(255, 255, 255) on rgb(223, 215, 202)、
+ * コントラスト比は 1.4。土日と祝日は別の規則で色が付くので、平日で見る。
+ */
+test('カレンダーで選択中の平日の日付が読める', async ({ page }) => {
+  await login(page);
+  await page.goto('/cost/variable/create');
+
+  const input = page.locator('.date-picker').first();
+  const calendar = page.locator('#ui-datepicker-div');
+
+  await input.click();
+  await calendar.locator('td:not(.calendar-sunday):not(.calendar-saturday):not(.calendar-holiday) a').first().click();
+  await expect(calendar).toBeHidden();
+
+  // 選んだ日は、開き直したときに選択中として描かれる。
+  await input.click();
+
+  const ratio = await calendar.locator('td.ui-datepicker-current-day a').evaluate((node) => {
+    const luminance = (color) => {
+      const [r, g, b] = color.match(/[0-9.]+/g).slice(0, 3).map((value) => {
+        const channel = Number(value) / 255;
+
+        return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const style = getComputedStyle(node);
+    const pair = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => b - a);
+
+    return (pair[0] + 0.05) / (pair[1] + 0.05);
+  });
+
+  // WCAG AA の通常の文字 (4.5)。
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+});
+
 test.describe('狭い画面の一覧', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
