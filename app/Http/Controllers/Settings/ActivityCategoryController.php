@@ -88,7 +88,7 @@ class ActivityCategoryController extends \App\Http\Controllers\Controller {
             $data['errors'] = $errors;
         }
 
-        return json_encode($data);
+        return response()->json($data);
     }
 
     /**
@@ -146,7 +146,7 @@ class ActivityCategoryController extends \App\Http\Controllers\Controller {
             $data['errors'] = $errors;
         }
 
-        return json_encode($data);
+        return response()->json($data);
     }
 
     /**

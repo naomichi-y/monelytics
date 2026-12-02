@@ -128,6 +128,8 @@ abstract class TestCase extends BaseTestCase
     {
         $response = $this->call(...$args);
         $response->assertOk();
+        // text/html で返すと、応答に含まれる利用者の入力がタグとして読まれる。
+        $response->assertHeader('Content-Type', 'application/json');
 
         $result = json_decode($response->getContent(), true);
 
@@ -148,6 +150,8 @@ abstract class TestCase extends BaseTestCase
     {
         $response = $this->call(...$args);
         $response->assertOk();
+        // text/html で返すと、応答に含まれる利用者の入力がタグとして読まれる。
+        $response->assertHeader('Content-Type', 'application/json');
 
         $result = json_decode($response->getContent(), true);
 
