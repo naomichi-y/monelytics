@@ -106,6 +106,16 @@ class ActivityCategoryControllerTest extends TestCase {
         $this->assertEquals($this->activity_category->all()->count(), $default_count);
     }
 
+    /**
+     * 存在しない大項目の編集画面は 404。以前は null の cost_type を読んで
+     * 500 になっていた。
+     */
+    public function testEditOfMissingCategoryIsNotFound()
+    {
+        $this->login();
+        $this->call('GET', '/settings/activityCategory/999999/edit')->assertNotFound();
+    }
+
     public function testEdit()
     {
         $this->assertUserOnlyContent('GET', '/settings/activityCategory/1/edit');
