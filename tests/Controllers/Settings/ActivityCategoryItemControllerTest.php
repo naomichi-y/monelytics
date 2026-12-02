@@ -73,7 +73,7 @@ class ActivityCategoryItemControllerTest extends TestCase {
 
     public function testEdit()
     {
-        $this->assertUserOnlyContent('GET', '/settings/activityCategory/1/edit');
+        $this->assertUserOnlyContent('GET', '/settings/activityCategoryItem/1/edit');
     }
 
     public function testUpdate()
