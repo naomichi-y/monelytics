@@ -117,16 +117,42 @@ abstract class TestCase extends BaseTestCase
         $this->assertUserAccessibleContent(...$args);
     }
 
+    /**
+     * ajax の応答が「成功」を返していることを確かめる。
+     *
+     * コントローラが返すのは {"result": bool, "errors": {...}}。以前は
+     * error というキーが空であることを見ていたが、そのキーはどこも返して
+     * いない。検証に失敗した応答でも、JSON ですらない HTML でも通っていた。
+     */
     protected function assertValidAjaxResponse(...$args): void
     {
         $response = $this->call(...$args);
         $response->assertOk();
 
-        $result = json_decode($response->getContent());
+        $result = json_decode($response->getContent(), true);
 
+        $this->assertIsArray($result, 'AJAX レスポンスが JSON ではない: ' . $response->getContent());
         $this->assertTrue(
-            empty($result->error),
-            'AJAX レスポンスにエラーが含まれている: ' . $response->getContent()
+            $result['result'] ?? null,
+            'AJAX レスポンスが成功を返していない: ' . $response->getContent()
         );
+    }
+
+    /**
+     * ajax の応答が検証エラーを返していることを確かめる。
+     *
+     * モーダルの JS は result が false のときに errors を画面へ並べる。
+     * どちらのキーが欠けても、何も起きないモーダルになる。
+     */
+    protected function assertInvalidAjaxResponse(...$args): void
+    {
+        $response = $this->call(...$args);
+        $response->assertOk();
+
+        $result = json_decode($response->getContent(), true);
+
+        $this->assertIsArray($result, 'AJAX レスポンスが JSON ではない: ' . $response->getContent());
+        $this->assertFalse($result['result'] ?? null, 'AJAX レスポンスが失敗を返していない: ' . $response->getContent());
+        $this->assertNotEmpty($result['errors'] ?? null, 'エラーの内容が無い: ' . $response->getContent());
     }
 }

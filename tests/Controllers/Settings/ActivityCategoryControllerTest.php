@@ -66,6 +66,22 @@ class ActivityCategoryControllerTest extends TestCase {
         $this->assertEquals($this->activity_category->all()->count(), $default_count + 1);
     }
 
+    /**
+     * 失敗の側。モーダルは result と errors を読んでメッセージを出す。
+     */
+    public function testStoreReportsValidationErrors()
+    {
+        $this->login();
+
+        $default_count = $this->activity_category->all()->count();
+        $this->assertInvalidAjaxResponse('POST', '/settings/activityCategory', [
+            'category_name' => '',
+            'cost_type' => ActivityCategory::COST_TYPE_VARIABLE,
+            'balance_type' => ActivityCategory::BALANCE_TYPE_EXPENSE
+        ]);
+        $this->assertEquals($this->activity_category->all()->count(), $default_count);
+    }
+
     public function testEdit()
     {
         $this->assertUserOnlyContent('GET', '/settings/activityCategory/1/edit');
