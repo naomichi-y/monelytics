@@ -11,8 +11,12 @@ class ActivityCategory extends BaseModel {
     protected $rules = [
         'category_name' => 'required|max:32',
         'content' => 'max:255',
-        'cost_type' => 'required',
-        'balance_type' => 'required'
+        // 区分は定数の値に限る。required だけだったころは cost_type=3 も
+        // 保存できた。その行は 1 と 2 でしか引かない大項目の一覧に出ず、
+        // 画面から直せないまま、小項目の画面と月別集計を未定義キーで
+        // 500 にし続ける。
+        'cost_type' => 'required|in:' . self::COST_TYPE_VARIABLE . ',' . self::COST_TYPE_CONSTANT,
+        'balance_type' => 'required|in:' . self::BALANCE_TYPE_EXPENSE . ',' . self::BALANCE_TYPE_INCOME
     ];
 
     public function user()
