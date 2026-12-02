@@ -1,39 +1,42 @@
 <div id="update-modal" class="modal fade" tabindex="-1" role="dialog" aria-hidden="true">
     <script>
         $(function() {
+            // @see settings/activity_category_item/create.blade.php
+            var $modal = $("#update-modal");
+
             var doSubmit = function doSubmit() {
                 // 変動・固定の値取得
                 var costType = "";
 
-                if ($("#cost_type_variable").prop("checked")) {
-                    costType = $("#cost_type_variable").val();
-                } else if ($("#cost_type_constant").prop("checked")) {
-                    costType = $("#cost_type_constant").val();
+                if ($modal.find("#cost_type_variable").prop("checked")) {
+                    costType = $modal.find("#cost_type_variable").val();
+                } else if ($modal.find("#cost_type_constant").prop("checked")) {
+                    costType = $modal.find("#cost_type_constant").val();
                 }
 
                 // 収支タイプの値取得
                 var balanceType = "";
 
-                if ($("#balance_type_expense").prop("checked")) {
-                    balanceType = $("#balance_type_expense").val();
-                } else if ($("#balance_type_income").prop("checked")) {
-                    balanceType = $("#balance_type_income").val();
+                if ($modal.find("#balance_type_expense").prop("checked")) {
+                    balanceType = $modal.find("#balance_type_expense").val();
+                } else if ($modal.find("#balance_type_income").prop("checked")) {
+                    balanceType = $modal.find("#balance_type_income").val();
                 }
 
                 $.put("/settings/activityCategory/{{$id}}",
                     {
-                        category_name: $("#category_name").val(),
-                        content: $("#content").val(),
+                        category_name: $modal.find("#category_name").val(),
+                        content: $modal.find("#content").val(),
                         cost_type: costType,
                         balance_type: balanceType
                     },
                     function(data) {
                         if (data["result"] == false) {
-                            $("#ajax-errors").removeClass("d-none");
-                            $("#ajax-message-list > li").remove();
+                            $modal.find("#ajax-errors").removeClass("d-none");
+                            $modal.find("#ajax-message-list > li").remove();
 
                             $.each(data["errors"], function(key, value) {
-                                $("#ajax-message-list").append("<li>" + value + "</li>");
+                                $modal.find("#ajax-message-list").append("<li>" + value + "</li>");
                             });
 
                         } else {
@@ -44,9 +47,9 @@
                 );
             }
 
-            $.enterCallback(doSubmit);
+            $.enterCallback($modal, doSubmit);
 
-            $(document).on("click", "#update-{{$id}}", function() {
+            $modal.find("#update-{{$id}}").on("click", function() {
                 doSubmit();
             });
         });

@@ -1,23 +1,33 @@
 <script>
     $(function() {
+        /*
+         * セレクタも束ねる先も、このモーダルの中へ閉じる。モーダルは閉じると
+         * 取り除かれ、開くたびにこのスクリプトごと取り直す。document に束ねて
+         * いたころは開いた回数だけハンドラが残り、開き直して「登録」を 1 回
+         * 押すと POST が 2 本出て、同じ項目が 2 件できていた。登録と編集は
+         * 欄の id も同じなので、登録を一度開いたあとの編集で Enter を押すと、
+         * 編集中の値で新規登録まで走った。
+         */
+        var $modal = $("#create-modal");
+
         var doSubmit = function doSubmit() {
             // クレジットカードの値取得
-            var creditFlag = $("#credit_flag_use").prop("checked") ? 1 : 0;
+            var creditFlag = $modal.find("#credit_flag_use").prop("checked") ? 1 : 0;
 
             $.post("/settings/activityCategoryItem",
                 {
-                    activity_category_id: $("#activity_category_id").val(),
-                    item_name: $("#item_name").val(),
-                    content: $("#content").val(),
+                    activity_category_id: $modal.find("#activity_category_id").val(),
+                    item_name: $modal.find("#item_name").val(),
+                    content: $modal.find("#content").val(),
                     credit_flag: creditFlag
                 },
                 function(data) {
                     if (data["result"] == false) {
-                        $("#ajax-errors").removeClass("d-none");
-                        $("#ajax-message-list > li").remove();
+                        $modal.find("#ajax-errors").removeClass("d-none");
+                        $modal.find("#ajax-message-list > li").remove();
 
                         $.each(data["errors"], function(key, value) {
-                            $("#ajax-message-list").append("<li>" + value + "</li>");
+                            $modal.find("#ajax-message-list").append("<li>" + value + "</li>");
                         });
 
                     } else {
@@ -28,9 +38,9 @@
             );
         }
 
-        $.enterCallback(doSubmit);
+        $.enterCallback($modal, doSubmit);
 
-        $(document).on("click", "#create", function() {
+        $modal.find("#create").on("click", function() {
             doSubmit();
         });
     });

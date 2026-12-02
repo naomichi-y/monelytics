@@ -102,10 +102,15 @@ $(function() {
   // $("input:visible").first().focus();
 
   /**
-   * 対象フォーム内でEnterキーが押された場合、callback関数をコールする。
+   * $scope の中の入力欄で Enter キーが押された場合、callback 関数をコールする。
+   *
+   * 束ねる先は呼び出し側が渡す。ajax で差し込むモーダルは閉じると取り除かれ、
+   * そこに束ねたハンドラも一緒に消える。document に束ねていたころは外す手段が
+   * なく、モーダルを開いた回数だけ callback が溜まり、Enter 1 回で送信が
+   * 何本も出ていた。画面中の全ての入力欄で return false も返していた。
    */
-  $.enterCallback = function(callback) {
-    $(document).on("keypress", "input", function(e) {
+  $.enterCallback = function($scope, callback) {
+    $scope.on("keypress", "input", function(e) {
       if ((e.which && e.which === 13) || (e.keyCode && e.keyCode === 13)) {
         callback();
 

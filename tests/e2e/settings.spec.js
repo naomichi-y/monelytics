@@ -57,6 +57,50 @@ test.describe('項目の管理', () => {
   });
 
   /**
+   * 登録モーダルのハンドラは document に束ねてあり、閉じても外れなかった。
+   * モーダルは開くたびにスクリプトごと取り直すので、開き直した回数だけ
+   * 送信が重なる。大項目名に一意制約はなく、同じ大項目がそのまま 2 件できた。
+   *
+   * ボタンと Enter は別のハンドラなので両方を見る。
+   */
+  for (const how of ['ボタン', 'Enter']) {
+    test(`登録モーダルを開き直しても ${how} で 1 件だけ登録される`, async ({ page }) => {
+      const category = marker('E2E-ONCE');
+
+      await page.goto('/settings/activityCategory');
+
+      const modal = page.getByRole('dialog').filter({ hasText: '大項目の登録' });
+
+      await page.getByText('大項目の登録').click();
+      // キャンセルは aria-hidden を持ち、role では引けない。
+      await modal.getByText('キャンセル').click();
+      // 閉じたモーダルは取り除かれる。残っている間に開くと 2 つ重なる。
+      await expect(modal).toHaveCount(0);
+
+      await page.getByText('大項目の登録').click();
+      await modal.getByLabel('固定収支').check();
+      await modal.getByLabel('支出').check();
+      await modal.getByLabel('大項目名').fill(category);
+
+      try {
+        if (how === 'Enter') {
+          await modal.getByLabel('大項目名').press('Enter');
+        } else {
+          await modal.getByRole('button', { name: '登録' }).click();
+        }
+
+        await expect(categoryRow(page, category).first()).toBeVisible();
+
+        // 2 本目の POST は読み直しと競うので、読み直してから数える。
+        await page.reload();
+        await expect(categoryRow(page, category)).toHaveCount(1);
+      } finally {
+        await deleteCategory(page, category);
+      }
+    });
+  }
+
+  /**
    * モーダルの JS は #credit_flag を読んでいたが、チェックボックスの id は
    * credit_flag_use だった。見つからない要素の prop() は undefined なので、
    * 登録でも編集でも常に 0 が送られていた。編集は、チェックの入った状態で

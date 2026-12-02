@@ -1,41 +1,40 @@
 <div class="modal fade" tabindex="-1">
     <script>
         $(function() {
-            var active = true;
+            /*
+             * @see settings/activity_category_item/create.blade.php
+             * @see https://github.com/naomichi-y/monelytics/issues/1
+             *
+             * 以前は document に束ねたまま、閉じたあとの送信だけをフラグで
+             * 止めていた。Enter のハンドラは残って return false を返し続ける
+             * ため、一度このモーダルを開くと、ヘッダーの検索欄と詳細検索で
+             * Enter による送信が効かなくなっていた。
+             */
+            var $modal = $("#update-{{$id}}").closest(".modal");
 
-            $(document).on("click", "#update-{{$id}}", function() {
+            $modal.find("#update-{{$id}}").on("click", function() {
                 doSubmit();
             });
 
-            // @see https://github.com/naomichi-y/monelytics/issues/1
-            // 取り除きは showModal が行う。ここでは閉じたあとの送信を止める。
-            $(document).on('hidden.bs.modal', function() {
-                active = false;
-            });
-
             var doSubmit = function() {
-                if (!active) {
-                  return;
-                }
-
-                var creditFlag = $("#credit_flag").prop("checked") ? 1 : 0;
+                var creditFlag = $modal.find("#credit_flag").prop("checked") ? 1 : 0;
 
                 $.put("/cost/variable/" + {{$id}},
                     {
-                        activity_date: $("#activity_date").val(),
-                        activity_category_item_id: $("#activity_category_item_id").val(),
-                        amount: $("#amount", null, "int").val(),
-                        location: $("#location").val(),
-                        content: $("#content").val(),
+                        activity_date: $modal.find("#activity_date").val(),
+                        activity_category_item_id: $modal.find("#activity_category_item_id").val(),
+                        amount: $modal.find("#amount").val(),
+                        location: $modal.find("#location").val(),
+                        content: $modal.find("#content").val(),
                         credit_flag: creditFlag
                     },
                     function(data) {
                         if (data["result"] == false) {
-                            $("#ajax-errors").removeClass("d-none");
-                            $("#ajax-message-list > li").remove();
+                            $modal.find("#ajax-errors").removeClass("d-none");
+                            $modal.find("#ajax-message-list > li").remove();
 
                             $.each(data["errors"], function(key, value) {
-                                $("#ajax-message-list").append("<li>" + value + "</li>");
+                                $modal.find("#ajax-message-list").append("<li>" + value + "</li>");
                             });
 
                         } else {
@@ -46,7 +45,7 @@
                 );
             };
 
-            $.enterCallback(doSubmit);
+            $.enterCallback($modal, doSubmit);
 
             $("[name=activity_date]").dateFormat("[name=activity_date]");
         });
