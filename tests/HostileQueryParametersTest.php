@@ -53,7 +53,9 @@ class HostileQueryParametersTest extends TestCase {
         ];
 
         foreach ($uris as $uri) {
-            $this->call('GET', $uri)->assertOk($uri . ' が 200 を返さない');
+            // assertOk() は引数を取らない。渡していたメッセージは捨てられ、
+            // 落ちてもどの URI なのかが出ていなかった。
+            $this->assertSame(200, $this->call('GET', $uri)->getStatusCode(), $uri . ' が 200 を返さない');
         }
 
         $this->logout();
