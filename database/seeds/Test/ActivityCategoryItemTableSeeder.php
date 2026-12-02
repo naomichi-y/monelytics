@@ -39,6 +39,9 @@ class ActivityCategoryItemTableSeeder extends Seeder {
             ActivityCategoryTableSeeder::TYPE_CONSTANT_INCOME,
         ];
 
+        // 並びは上の定数と揃える (大項目ごとに ENABLE、DISABLE の順)。逆に
+        // 作っていたころは 8 つの定数すべてで名前と credit_flag が食い違い、
+        // 定数を信じて振っている収支のクレジット区分も小項目と逆になっていた。
         $index = 1;
         foreach ($types as $type) {
             $activity_category_items = [
@@ -47,7 +50,7 @@ class ActivityCategoryItemTableSeeder extends Seeder {
                     'activity_category_id' => $type,
                     'user_id' => 1,
                     'item_name' => 'test',
-                    'credit_flag' => ActivityCategoryItem::CREDIT_FLAG_DISABLE,
+                    'credit_flag' => ActivityCategoryItem::CREDIT_FLAG_ENABLE,
                     'sort_order' => 1
                  ],
                  [
@@ -55,7 +58,7 @@ class ActivityCategoryItemTableSeeder extends Seeder {
                     'activity_category_id' => $type,
                     'user_id' => 1,
                     'item_name' => 'test',
-                    'credit_flag' => ActivityCategoryItem::CREDIT_FLAG_ENABLE,
+                    'credit_flag' => ActivityCategoryItem::CREDIT_FLAG_DISABLE,
                     'sort_order' => 2
                 ]
             ];

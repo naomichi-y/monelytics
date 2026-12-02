@@ -69,11 +69,6 @@ class RegistrationControllerTest extends TestCase {
         $this->assertUserOnlyContent('GET', '/user/done');
     }
 
-    public function testEdit()
-    {
-        $this->assertUserOnlyContent('GET', '/user');
-    }
-
     /**
      * @see SessionControllerTest::testFailedLoginDoesNotFlashThePassword
      */

@@ -1,6 +1,7 @@
 <?php
 namespace Tests\Controllers\Summary;
 
+use App\Models\Activity;
 use App\Models\ActivityCategory;
 use Tests\TestCase;
 
@@ -74,6 +75,17 @@ class MonthlyControllerTest extends TestCase {
     public function testLinksKeepQueryParameters()
     {
         $this->login();
+
+        // カレンダーは 0 円をリンクにしない。初期データは支出と収入が同額で
+        // 今日の合計が 0 になるため、差が出るよう支出を 1 件足す。
+        Activity::create([
+            'user_id' => 1,
+            'activity_date' => date('Y-m-d'),
+            'activity_category_item_id' => 1,
+            'amount' => -500,
+            'credit_flag' => Activity::CREDIT_FLAG_UNUSE,
+            'special_flag' => Activity::SPECIAL_FLAG_UNUSE
+        ]);
 
         $targets = [
             '/summary/monthly/report' => [

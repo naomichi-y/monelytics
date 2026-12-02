@@ -4,6 +4,7 @@ namespace Tests\Controllers\Cost;
 use DateTime;
 
 use App\Models\Activity;
+use Seeds\Test\ActivityCategoryItemTableSeeder;
 use Tests\TestCase;
 
 class ConstantControllerTest extends TestCase {
@@ -42,11 +43,15 @@ class ConstantControllerTest extends TestCase {
     public function testStore()
     {
         $this->login();
-        $datetime = new DateTime('-1 months');
+        // 月初を基準に引く。'-1 months' を今日から引くと、31 日 (と 3 月末) は
+        // 前月に同じ日が無く当月へ繰り上がる。当月には初期データの行が
+        // あるので新規登録にならず、件数の比較が落ちる。
+        $datetime = new DateTime(date('Y-m-01') . ' -1 month');
         $target_month = $datetime->format('Y-m');
+        $item_id = ActivityCategoryItemTableSeeder::TYPE_CONSTANT_EXPENSE_CREDIT_ENABLE;
         $params = [
-            'activity_date' => [$target_month => [1 => $datetime->format('Y-m-d')]],
-            'amount' => [$target_month => [1 => -1000]]
+            'activity_date' => [$target_month => [$item_id => $datetime->format('Y-m-d')]],
+            'amount' => [$target_month => [$item_id => -1000]]
         ];
 
         $this->call(
@@ -60,8 +65,18 @@ class ConstantControllerTest extends TestCase {
         $this->assertEquals($this->default_count + 1, Activity::all()->count());
         $this->assertRedirectedTo('/cost/constant/create');
 
-        $this->call('POST', '/cost/constant', $params);
+        // 同じ月・同じ小項目をもう一度送ると、行は増えずに更新される。
+        // 件数だけでは、検証で弾かれた場合も 500 の場合も見分けられない。
+        $params['amount'][$target_month][$item_id] = -2500;
+
+        $this->call('POST', '/cost/constant', $params)->assertSessionHasNoErrors();
         $this->assertEquals($this->default_count + 1, Activity::all()->count());
+        $this->assertEquals(
+            -2500,
+            Activity::where('activity_category_item_id', $item_id)
+                ->whereDate('activity_date', $datetime->format('Y-m-d'))
+                ->value('amount')
+        );
     }
 
     public function testDestroy()

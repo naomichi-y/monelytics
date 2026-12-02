@@ -36,7 +36,10 @@ test.describe('集計', () => {
     await expect(reportTable(page).getByText('食料品').first()).toBeVisible();
 
     await page.getByRole('tab', { name: 'カレンダー' }).click();
-    await expect(page.locator('#tabs')).toContainText('日');
+    // カレンダーにしかない要素で待つ。集計表のタブは切り替えたあとも DOM に
+    // 残り、見出しに「N日まで」を持つので、'日' の文字を探すだけでは
+    // カレンダーが届いていなくても通る。
+    await expect(page.locator('#tabs .amount-row').first()).toBeVisible();
 
     await page.getByRole('tab', { name: 'ランキング' }).click();
     await expect(page.locator('#tabs')).toContainText('E2E スーパー');
@@ -87,7 +90,7 @@ test.describe('集計', () => {
     await page.goto(`/summary/monthly?date_month=${formatMonth(new Date())}`);
 
     await page.getByRole('tab', { name: 'カレンダー' }).click();
-    await expect(page.locator('#tabs')).toContainText('日');
+    await expect(page.locator('#tabs .amount-row').first()).toBeVisible();
 
     // 月の選択は変更と同時に送信される。
     const previous = formatMonth(new Date(new Date().setDate(0)));
@@ -680,12 +683,19 @@ test.describe('集計', () => {
     await expect(modal.locator('#search_date_month')).toHaveValue(month);
 
     // 月を選んでいるときも同じ値で開くこと。
-    await page.goto('/summary/monthly?date_month=2026-08');
-    await expect(page.locator('#date_month')).toHaveValue('2026-08');
+    //
+    // 月は実行日から組む。帯のセレクトは記録のある月しか選択肢に持たず、
+    // シードが作るのは当月・前月・前々月だけ。以前は '2026-08' を直に
+    // 書いており、その月が前々月より古くなった 2026-11 から落ちていた。
+    const today = new Date();
+    const previous = formatMonth(new Date(today.getFullYear(), today.getMonth() - 1, 1));
+
+    await page.goto(`/summary/monthly?date_month=${previous}`);
+    await expect(page.locator('#date_month')).toHaveValue(previous);
 
     await page.getByText('詳細検索').click();
     await expect(modal).toBeVisible();
-    await expect(modal.locator('#search_date_month')).toHaveValue('2026-08');
+    await expect(modal.locator('#search_date_month')).toHaveValue(previous);
   });
 
   /**
@@ -729,7 +739,7 @@ test.describe('集計', () => {
 
     // カレンダーは月で描くタブ。範囲のままでも開けること。
     await page.getByRole('tab', { name: 'カレンダー' }).click();
-    await expect(page.locator('#tabs')).toContainText('日');
+    await expect(page.locator('#tabs .amount-row').first()).toBeVisible();
   });
 
   /**
