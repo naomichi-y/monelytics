@@ -124,6 +124,23 @@ class Activity extends BaseModel {
     }
 
     /**
+     * 固定収支の入力を検証する。
+     *
+     * 入力は activity_date[月][小項目 ID] の形で届く。月も小項目 ID も
+     * 利用者が決められるキーなので、値と同じく信用しない。
+     *
+     * 規則は取り出した値そのものへ当てる。以前は 'amount.{月}.{ID}' という
+     * パスを規則に渡し、保存する値は $fields['amount'][月][ID] から読んで
+     * いた。Validator はパスを '.' で階層に割るため、月を '2024.05' にして
+     * amount[2024][05][ID] におとりを置くと、検証されるのはおとりで、
+     * 保存されるのは検証されていない amount[2024.05][ID] になった。
+     * '1e5' や桁あふれがそのまま保存へ進んでいた。
+     *
+     * 発生日が対象の月に入っていることも見る。12 月の画面で 11 月の日付を
+     * 入れると 11 月の行として保存され、11 月の固定収支が 2 行になる。
+     * 入力画面は 1 つの小項目に 1 行しか出せないので、片方は編集できず、
+     * 月別集計の合計とも合わなくなる。
+     *
      * @param array $fields
      * @param array &$valid_fields
      */
@@ -133,24 +150,42 @@ class Activity extends BaseModel {
         $has_error = false;
         $j = 0;
 
-        $target_month = key($fields['activity_date']);
+        // 未送信や文字列でも落ちないよう、形が違えば「対象なし」に倒す。
+        $activity_dates = $fields['activity_date'] ?? null;
+        $target_month = is_array($activity_dates) ? (string) key($activity_dates) : '';
+        $rows = [];
 
-        foreach ($fields['activity_date'][$target_month] as $activity_category_item_id => $activity_date) {
+        if (preg_match('/\A[0-9]{4}-[0-9]{2}\z/', $target_month) && is_array($activity_dates[$target_month])) {
+            $rows = $activity_dates[$target_month];
+        }
+
+        foreach ($rows as $activity_category_item_id => $activity_date) {
             // 日付が入力されている場合は検証対象
-            if (strlen($activity_date)) {
-                $rules = [
-                    sprintf('activity_date.%s.%s', $target_month, $activity_category_item_id) => 'date',
-                    // 変動収支と同じ規則を使う。個別に書くと一方だけ直したときにずれる。
-                    sprintf('amount.%s.%s', $target_month, $activity_category_item_id) => $this->rules['amount']
+            if (is_string($activity_date) && strlen($activity_date)) {
+                $values = [
+                    'activity_date' => $activity_date,
+                    'amount' => $fields['amount'][$target_month][$activity_category_item_id] ?? null,
+                    // content は任意項目で未送信になりうる。
+                    'content' => $fields['content'][$target_month][$activity_category_item_id] ?? null
                 ];
 
-                $attribute_names = [
-                    sprintf('activity_date.%s.%s', $target_month, $activity_category_item_id) => Lang::get('validation.attributes.activity_date'),
-                    sprintf('amount.%s.%s', $target_month, $activity_category_item_id) => Lang::get('validation.attributes.amount')
-                ];
+                // 変動収支と同じ規則を使う。個別に書くと一方だけ直したときにずれる。
+                $validator = Validator::make($values, [
+                    'activity_date' => $this->rules['activity_date'],
+                    'amount' => $this->rules['amount'],
+                    'content' => $this->rules['content']
+                ]);
 
-                $validator = Validator::make($fields, $rules);
-                $validator->setAttributeNames($attribute_names);
+                $validator->after(function($validator) use ($activity_date, $target_month) {
+                    $time = strtotime($activity_date);
+
+                    if ($time !== false && date('Y-m', $time) !== $target_month) {
+                        $validator->errors()->add(
+                            'activity_date',
+                            Lang::get('validation.custom.constant_cost.out_of_month', ['month' => str_replace('-', '/', $target_month)])
+                        );
+                    }
+                });
 
                 if ($validator->fails()) {
                     $has_error = true;
@@ -160,10 +195,9 @@ class Activity extends BaseModel {
                 }
 
                 $valid_fields[$j]['activity_category_item_id'] = $activity_category_item_id;
-                $valid_fields[$j]['activity_date'] = $fields['activity_date'][$target_month][$activity_category_item_id];
-                $valid_fields[$j]['amount'] = $fields['amount'][$target_month][$activity_category_item_id];
-                // content は任意項目で未送信になりうる。
-                $valid_fields[$j]['content'] = $fields['content'][$target_month][$activity_category_item_id] ?? null;
+                $valid_fields[$j]['activity_date'] = $values['activity_date'];
+                $valid_fields[$j]['amount'] = $values['amount'];
+                $valid_fields[$j]['content'] = $values['content'];
 
                 if (isset($fields['credit_flag'][$target_month][$activity_category_item_id])) {
                     $valid_fields[$j]['credit_flag'] = $fields['credit_flag'][$target_month][$activity_category_item_id];

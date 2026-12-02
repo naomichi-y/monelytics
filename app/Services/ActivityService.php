@@ -482,7 +482,10 @@ class ActivityService
 
         $builder = $this->activity->where('user_id', '=', $user_id)
             ->whereBetween('activity_date', [$begin_date, $end_date])
-            ->where('activity_category_item_id', '=', $activity_category_item_id);
+            ->where('activity_category_item_id', '=', $activity_category_item_id)
+            // 同じ月に 2 行以上ある小項目が実在する。並びを決めておかないと、
+            // どの行を更新するかが実行ごとに変わる。
+            ->orderBy('id', 'asc');
 
         return $builder->first();
     }

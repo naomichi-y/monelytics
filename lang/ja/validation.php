@@ -86,6 +86,9 @@ return [
             ],
         ],
         'create_record_none' => '登録対象データがありません。',
+        'constant_cost' => [
+            'out_of_month' => '発生日は :month の中の日付を指定して下さい。'
+        ],
         'create_success' => '登録が完了しました。',
         'update_success' => '更新が完了しました。',
         'delete_success' => '削除が完了しました。',
