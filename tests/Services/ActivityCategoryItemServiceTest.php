@@ -17,7 +17,7 @@ use Tests\TestCase;
  * 出せる状態だった。本体を絞っても移す先を絞らなければ同じことが起きる。
  */
 class ActivityCategoryItemServiceTest extends TestCase {
-    private const OTHER_USER_ID = 99;
+    private $other_user_id;
 
     private $activity_category_item;
 
@@ -27,13 +27,15 @@ class ActivityCategoryItemServiceTest extends TestCase {
 
         $this->activity_category_item = app('App\Services\ActivityCategoryItemService');
 
-        User::create([
-            'id' => self::OTHER_USER_ID,
+        // id は $guarded なので指定しても入らない。採番された物をそのまま持つ
+        // (@see ActivityCategoryDeleteTest)。以前は 99 を指定したつもりで
+        // 使っており、テストの言う「他人」は実在しない利用者だった。
+        $this->other_user_id = User::create([
             'email' => 'other@monelytics.me',
             'password' => Hash::make('testtest'),
             'nickname' => 'other',
             'type' => User::TYPE_GENERAL
-        ]);
+        ])->id;
     }
 
     /**
@@ -42,7 +44,7 @@ class ActivityCategoryItemServiceTest extends TestCase {
     public function testCreateRejectsForeignActivityCategory()
     {
         $errors = [];
-        $result = $this->activity_category_item->create(self::OTHER_USER_ID, [
+        $result = $this->activity_category_item->create($this->other_user_id, [
             'activity_category_id' => ActivityCategoryTableSeeder::TYPE_VARIABLE_EXPENSE,
             'item_name' => 'foreign',
             'content' => ''
@@ -61,7 +63,7 @@ class ActivityCategoryItemServiceTest extends TestCase {
         $own = $this->createOwnCategory();
         $errors = [];
 
-        $result = $this->activity_category_item->create(self::OTHER_USER_ID, [
+        $result = $this->activity_category_item->create($this->other_user_id, [
             'activity_category_id' => $own->id,
             'item_name' => 'own',
             'content' => ''
@@ -78,7 +80,7 @@ class ActivityCategoryItemServiceTest extends TestCase {
     {
         $own = $this->createOwnCategory();
         $item = ActivityCategoryItem::create([
-            'user_id' => self::OTHER_USER_ID,
+            'user_id' => $this->other_user_id,
             'activity_category_id' => $own->id,
             'item_name' => 'moved',
             'sort_order' => 1
@@ -86,7 +88,7 @@ class ActivityCategoryItemServiceTest extends TestCase {
         $errors = [];
 
         $result = $this->activity_category_item->update($item->id, [
-            'user_id' => self::OTHER_USER_ID,
+            'user_id' => $this->other_user_id,
             'activity_category_id' => ActivityCategoryTableSeeder::TYPE_CONSTANT_EXPENSE,
             'item_name' => 'moved',
             'content' => ''
@@ -106,7 +108,7 @@ class ActivityCategoryItemServiceTest extends TestCase {
         $own->delete();
 
         $errors = [];
-        $result = $this->activity_category_item->create(self::OTHER_USER_ID, [
+        $result = $this->activity_category_item->create($this->other_user_id, [
             'activity_category_id' => $own->id,
             'item_name' => 'deleted',
             'content' => ''
@@ -123,13 +125,13 @@ class ActivityCategoryItemServiceTest extends TestCase {
     {
         // 検証を通さず、直接ねじ込む
         $item = ActivityCategoryItem::create([
-            'user_id' => self::OTHER_USER_ID,
+            'user_id' => $this->other_user_id,
             'activity_category_id' => ActivityCategoryTableSeeder::TYPE_VARIABLE_EXPENSE,
             'item_name' => 'injected',
             'sort_order' => 99
         ]);
         Activity::create([
-            'user_id' => self::OTHER_USER_ID,
+            'user_id' => $this->other_user_id,
             'activity_category_item_id' => $item->id,
             'activity_date' => date('Y-m-d'),
             'amount' => -54321,
@@ -154,7 +156,7 @@ class ActivityCategoryItemServiceTest extends TestCase {
     private function createOwnCategory()
     {
         return ActivityCategory::create([
-            'user_id' => self::OTHER_USER_ID,
+            'user_id' => $this->other_user_id,
             'category_name' => 'own',
             'cost_type' => ActivityCategory::COST_TYPE_VARIABLE,
             'balance_type' => ActivityCategory::BALANCE_TYPE_EXPENSE,
