@@ -104,7 +104,9 @@
                 @foreach ($activity_category_items as $activity_category_item)
                     <tr data-id="{{$activity_category_item->id}}">
                         <td>{{{$activity_category_item->item_name}}}</td>
-                        <td>{{nl2br(e($activity_category_item->content))}}</td>
+                        {{-- e() で逃がした後に nl2br を掛けているので、{{ }} でもう一度
+                             逃がさない。二重に逃がすと改行が「<br />」という文字で出る。 --}}
+                        <td>{!! nl2br(e($activity_category_item->content)) !!}</td>
                         <td class="text-center">
                             @if ($activity_category_item->credit_flag)
                                 <span class="bi bi-check-lg"></span>

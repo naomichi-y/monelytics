@@ -101,6 +101,36 @@ test.describe('項目の管理', () => {
   }
 
   /**
+   * 用途は textarea で、改行を入れられる。一覧は nl2br(e()) の結果を {{ }} で
+   * 出していたため二重に逃げ、改行が「<br />」という文字のまま見えていた。
+   * 逃がすのをやめた側で、入力した HTML が生きていないことも一緒に見る。
+   */
+  test('用途の改行は改行として出て、タグは文字のまま出る', async ({ page }) => {
+    const category = marker('E2E-CONTENT');
+
+    await page.goto('/settings/activityCategory');
+    await page.getByText('大項目の登録').click();
+
+    const modal = page.getByRole('dialog').filter({ hasText: '大項目の登録' });
+    await modal.getByLabel('大項目名').fill(category);
+    await modal.getByLabel('用途').fill('1 行目\n<b>2 行目</b>');
+    await modal.getByLabel('固定収支').check();
+    await modal.getByLabel('支出').check();
+    await modal.getByRole('button', { name: '登録' }).click();
+
+    try {
+      const cell = categoryRow(page, category).locator('td').nth(1);
+
+      await expect(cell.locator('br')).toHaveCount(1);
+      await expect(cell).not.toContainText('<br');
+      await expect(cell.locator('b')).toHaveCount(0);
+      await expect(cell).toContainText('<b>2 行目</b>');
+    } finally {
+      await deleteCategory(page, category);
+    }
+  });
+
+  /**
    * モーダルの JS は #credit_flag を読んでいたが、チェックボックスの id は
    * credit_flag_use だった。見つからない要素の prop() は undefined なので、
    * 登録でも編集でも常に 0 が送られていた。編集は、チェックの入った状態で
