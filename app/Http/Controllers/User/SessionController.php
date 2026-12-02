@@ -47,9 +47,12 @@ class SessionController extends \App\Http\Controllers\Controller {
         $user = $this->user->login($email, $password, $remember_me, $errors);
 
         if (!$user) {
+            // @see RegistrationController::update。引数なしの withInput() は
+            // パスワードまで平文でセッションへ書く。画面は password 入力に
+            // 値を戻さないので、載せても使い道がない。
             return Redirect::to('/user/login')
                 ->withErrors($errors)
-                ->withInput();
+                ->withInput(Request::except('password'));
         }
 
         return Redirect::intended('dashboard');

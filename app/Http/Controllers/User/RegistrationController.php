@@ -67,9 +67,10 @@ class RegistrationController extends \App\Http\Controllers\Controller {
         $errors = [];
 
         if (!$this->user->create($fields, $errors)) {
+            // @see update。パスワードをセッションへ書かない。
             return Redirect::to('user/create')
                 ->withErrors($errors)
-                ->withInput();
+                ->withInput(Request::except('password'));
         }
 
         return Redirect::to('user/done');

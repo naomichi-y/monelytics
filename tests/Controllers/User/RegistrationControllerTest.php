@@ -74,6 +74,22 @@ class RegistrationControllerTest extends TestCase {
         $this->assertUserOnlyContent('GET', '/user');
     }
 
+    /**
+     * @see SessionControllerTest::testFailedLoginDoesNotFlashThePassword
+     */
+    public function testFailedStoreDoesNotFlashThePassword()
+    {
+        $this->call('POST', '/user', [
+            'nickname' => 'test',
+            'email' => 'not-an-email',
+            'password' => 'secret-password'
+        ]);
+
+        $this->assertRedirectedTo('/user/create');
+        $this->assertArrayNotHasKey('password', Session::get('_old_input'));
+        $this->assertSame('not-an-email', Session::get('_old_input')['email']);
+    }
+
     public function testUpdate()
     {
         $this->login();
