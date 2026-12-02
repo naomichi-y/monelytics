@@ -129,7 +129,10 @@ class RegistrationController extends \App\Http\Controllers\Controller {
     public function withdrawal()
     {
         $this->user->delete(Auth::id());
-        Auth::logout();
+        // Auth::logout() だけではセッションが同じ ID のまま残る
+        // (@see UserService::logout)。退会の前に Cookie を抜き取られていると、
+        // 退会したあとも同じセッションを指し続けられる。
+        $this->user->logout();
 
         return View::make('user/registration/withdrawal');
     }
