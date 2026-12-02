@@ -1012,6 +1012,36 @@ test.describe('集計', () => {
   });
 
   /**
+   * リセットのセレクタがモーダルに閉じていなかったころは、画面中の
+   * テキスト入力とセレクトを全て空にしていた。ヘッダーの検索欄が消え、
+   * 推移グラフの絞り込みは change が起きないまま「すべて」に変わり、
+   * セレクトとグラフが食い違った。
+   */
+  test('年別集計の詳細検索のリセットはモーダルの外を変えない', async ({ page }) => {
+    const year = new Date().getFullYear();
+
+    await page.goto(`/summary/yearly?begin_year=${year - 2}&end_year=${year}&output_type=2&keyword=E2E&tab=line-chart`);
+
+    const header = page.getByPlaceholder('キーワード');
+    const trend = page.locator('#trend_balance_type');
+    await expect(header).toHaveValue('E2E');
+    await expect(trend).toBeVisible();
+
+    const before = await trend.inputValue();
+
+    await page.getByText('詳細検索').click();
+
+    const modal = page.locator('#search_modal');
+    await expect(modal.getByLabel('場所・用途')).toHaveValue('E2E');
+
+    await modal.getByRole('button', { name: 'リセット' }).click();
+
+    await expect(modal.getByLabel('場所・用途')).toHaveValue('');
+    await expect(header).toHaveValue('E2E');
+    await expect(trend).toHaveValue(before);
+  });
+
+  /**
    * ツールチップは同じ目盛りの小項目を全て並べる。どれを指しているのか
    * 分かるよう、カーソルが捉えた小項目だけ濃い太字にし、残りは薄くしている。
    */

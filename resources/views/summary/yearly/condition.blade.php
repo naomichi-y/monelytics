@@ -1,12 +1,17 @@
 <script>
     $(function() {
+        // @see summary/monthly/condition.blade.php
+        // セレクタをモーダルに閉じていなかったころは、リセットがヘッダーの
+        // 検索欄と、裏にある推移グラフの絞り込みまで空にしていた。
+        var $modal = $("#search_modal");
+
         // 詳細検索モーダル (リセット押下)
-        $(document).on("click", "#reset", function() {
-            $("input[type='text'], select")
+        $modal.find("#reset").on("click", function() {
+            $modal.find("input[type='text'], select")
                 .val("")
                 .removeAttr('selected');
-            $("#begin_year").prop('selectedIndex', 0);
-            $("#end_year").prop('selectedIndex', 0);
+            $modal.find("#begin_year").prop('selectedIndex', 0);
+            $modal.find("#end_year").prop('selectedIndex', 0);
         });
     });
 </script>

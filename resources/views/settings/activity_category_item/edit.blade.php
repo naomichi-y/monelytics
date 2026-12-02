@@ -1,24 +1,27 @@
 <div id="update-modal" class="modal fade" tabindex="-1" role="dialog" aria-hidden="true">
     <script>
         $(function() {
+            // @see settings/activity_category_item/create.blade.php
+            var $modal = $("#update-modal");
+
             var doSubmit = function doSubmit() {
                 // クレジットカードの値取得
-                var creditFlag = $("#credit_flag_use").prop("checked") ? 1 : 0;
+                var creditFlag = $modal.find("#credit_flag_use").prop("checked") ? 1 : 0;
 
                 $.put("/settings/activityCategoryItem/{{$id}}",
                     {
-                        activity_category_id: $("#activity_category_id").val(),
-                        item_name: $("#item_name").val(),
-                        content: $("#content").val(),
+                        activity_category_id: $modal.find("#activity_category_id").val(),
+                        item_name: $modal.find("#item_name").val(),
+                        content: $modal.find("#content").val(),
                         credit_flag: creditFlag
                     },
                     function(data) {
                         if (data["result"] == false) {
-                            $("#ajax-errors").removeClass("d-none");
-                            $("#ajax-message-list > li").remove();
+                            $modal.find("#ajax-errors").removeClass("d-none");
+                            $modal.find("#ajax-message-list > li").remove();
 
                             $.each(data["errors"], function(key, value) {
-                                $("#ajax-message-list").append("<li>" + value + "</li>");
+                                $modal.find("#ajax-message-list").append("<li>" + value + "</li>");
                             });
 
                         } else {
@@ -29,9 +32,9 @@
                 );
             }
 
-            $.enterCallback(doSubmit);
+            $.enterCallback($modal, doSubmit);
 
-            $(document).on("click", "#update-{{$id}}", function() {
+            $modal.find("#update-{{$id}}").on("click", function() {
                 doSubmit();
             });
         });
