@@ -39,7 +39,11 @@
             <tbody>
                 @foreach ($summary['category_summary'] as $cost_type => $cost_summary)
                     <tr>
-                        <th rowspan="{{$summary['cost_size'][$cost_type]}}">
+                        {{-- 小項目が 1 つも無い側は下の「-」の 1 行だけを出す。件数の 0 を
+                             そのまま rowspan に入れると、HTML では「行グループの
+                             終わりまで」の意味になり、変動収支が空のときに見出しが
+                             固定収支の行まで伸びて、その行の列が 1 つずつ右へずれる。 --}}
+                        <th rowspan="{{max(1, $summary['cost_size'][$cost_type])}}">
                             @if ($cost_type == App\Models\ActivityCategory::COST_TYPE_VARIABLE)
                                 変動収支
                             @else
@@ -82,6 +86,7 @@
                             <th class="text-center">-</th>
                             <th class="text-center">-</th>
                             <th class="text-center">-</th>
+                            </tr>
                         @endif
                 @endforeach
             </tbody>
