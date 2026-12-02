@@ -275,7 +275,9 @@ class ActivityCategoryService
             // 関数従属するため、追加しても group は分割されない。
             ->groupBy('ac.id')
             ->groupBy('ac.category_name')
-            ->orderBy('category_amount', 'asc');
+            ->orderBy('category_amount', 'asc')
+            // 同額の大項目の順を決める。決めないと扇の並びと色が開くたびに変わる。
+            ->orderBy('ac.id', 'asc');
 
         $sign = ($condition->balance_type == Models\ActivityCategory::BALANCE_TYPE_EXPENSE) ? -1 : 1;
         $result = [];

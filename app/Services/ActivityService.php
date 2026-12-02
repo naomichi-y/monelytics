@@ -197,6 +197,9 @@ class ActivityService
         // 並び順
         $builder->orderBy($condition->sort_field, $condition->sort_type);
         $builder->orderBy('create_date', 'desc');
+        // 一括登録した行は create_date まで同じ秒になる。最後を id で決めて
+        // おかないと、ページの境目で同じ行が 2 回出たり抜けたりする。
+        $builder->orderBy('id', 'desc');
 
         $total_amount = $builder->sum('amount');
 
@@ -1408,6 +1411,9 @@ class ActivityService
             ->whereNull('acg.delete_date')
             ->groupBy('a.location')
             ->orderBy('count', 'desc')
+            // 回数が同じ場所の順を決める。決めないと開くたびに入れ替わり、
+            // 上限で切れる境目では出る場所そのものが変わる。
+            ->orderBy('a.location', 'asc')
             ->limit($condition->limit);
 
         return $builder->get();
@@ -1432,6 +1438,8 @@ class ActivityService
             })
             ->activityDate($condition->getDateRange())
             ->orderBy('amount', 'asc')
+            // @see getRankingByLocation。同額の順を決める。
+            ->orderBy('id', 'asc')
             ->limit($condition->limit);
 
         return $builder->get();
