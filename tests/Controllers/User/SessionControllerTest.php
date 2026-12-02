@@ -2,6 +2,7 @@
 namespace Tests\Controllers\User;
 
 use Auth;
+use Session;
 
 use Tests\TestCase;
 
@@ -21,6 +22,23 @@ class SessionControllerTest extends TestCase {
         $this->call('POST', '/user/login', $params);
         $this->assertRedirectedTo('/dashboard');
         $this->assertTrue(Auth::check());
+    }
+
+    /**
+     * 引数なしの withInput() は受け取った入力を全てセッションへ書く。
+     * セッションは Redis に平文で載るため、間違えたパスワード (多くは
+     * 正しいものの打ち間違い) がそこに残っていた。プロフィールの更新では
+     * 外してあったが、ログインと会員登録には残っていた。
+     */
+    public function testFailedLoginDoesNotFlashThePassword()
+    {
+        $this->call('POST', '/user/login', [
+            'email' => 'test@monelytics.me',
+            'password' => 'wrong-password'
+        ]);
+
+        $this->assertRedirectedTo('/user/login');
+        $this->assertSame(['email' => 'test@monelytics.me'], Session::get('_old_input'));
     }
 
     public function testLogout()
