@@ -61,6 +61,21 @@ class MonthlyControllerTest extends TestCase {
         $this->assertUserOnlyContent('GET', '/summary/monthly/pie-chart-data');
     }
 
+    /**
+     * 大項目名は利用者の入力。text/html で返していたころは、この URL を
+     * 直接開くと名前に入れたタグがそのまま解釈された。
+     */
+    public function testPieChartDataIsServedAsJson()
+    {
+        ActivityCategory::where('id', 1)->update(['category_name' => '<img src=x onerror=alert(1)>']);
+
+        $this->login();
+        $this->call('GET', '/summary/monthly/pie-chart-data', ['balance_type' => ActivityCategory::BALANCE_TYPE_EXPENSE, 'date_month' => date('Y-m')])
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/json')
+            ->assertJsonFragment(['name' => '<img src=x onerror=alert(1)>']);
+    }
+
     public function testRanking()
     {
         $this->assertUserOnlyContent('GET', '/summary/monthly/ranking');

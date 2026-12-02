@@ -138,7 +138,10 @@ class MonthlyController extends \App\Http\Controllers\Controller {
         $data = [];
         $data['constituents'] = $this->activity_category->getAmountConstituents(Auth::id(), $condition);
 
-        return json_encode($data);
+        // 文字列の json_encode() を返すと Content-Type が text/html になる。
+        // 大項目名は利用者の入力で、json_encode は既定では < を逃がさない
+        // ので、この URL を直接開くと名前の中のタグが HTML として解釈された。
+        return response()->json($data);
     }
 
     /**
