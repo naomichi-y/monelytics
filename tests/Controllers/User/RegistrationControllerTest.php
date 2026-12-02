@@ -70,6 +70,22 @@ class RegistrationControllerTest extends TestCase {
     }
 
     /**
+     * 完了画面は、読み込まれていない計測スクリプトの関数を呼んでいた
+     * (ReferenceError)。画面中のボタン全てに「ダッシュボードへ移動」を
+     * 束ねてもいた。行き先はリンクで持ち、スクリプトに頼らない。
+     */
+    public function testDoneLinksToTheDashboardWithoutScript()
+    {
+        $this->login();
+
+        $this->call('GET', '/user/done')
+            ->assertOk()
+            ->assertSee('<a href="/dashboard" class="btn btn-info btn-lg">ホームへ移動する</a>', false)
+            ->assertDontSee('spikeLoader')
+            ->assertDontSee('$(":button")', false);
+    }
+
+    /**
      * @see SessionControllerTest::testFailedLoginDoesNotFlashThePassword
      */
     public function testFailedStoreDoesNotFlashThePassword()
