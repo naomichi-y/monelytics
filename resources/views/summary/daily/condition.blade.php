@@ -46,9 +46,12 @@
 
         // 詳細検索モーダル (リセット押下)
         $modal.find("#reset").on("click", function() {
-            $modal.find("input[type='text'], input[type='date'], input[type='number'], input[type='radio'], input[type='checkbox'], select")
+            // ラジオは対象に入れない。val("") は選択を外すのではなく value 属性を
+            // 空にするので、3 つとも value="" になり、リセットのあとはどれを
+            // 選んでも credit_flag= が送られて絞り込めなくなっていた。
+            // 選択は下で「全て」へ戻す。
+            $modal.find("input[type='text'], input[type='date'], input[type='number'], select")
                 .val("")
-                .removeAttr("checked")
                 .removeAttr("selected");
 
             $month.prop("selectedIndex", 0);

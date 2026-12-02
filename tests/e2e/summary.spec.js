@@ -1012,6 +1012,25 @@ test.describe('集計', () => {
   });
 
   /**
+   * リセットはラジオにも val("") を掛けていた。選択は外れず、3 つの
+   * value 属性が空になるので、そのあと「含む」を選んで検索しても
+   * credit_flag= が送られ、絞り込まれなかった。
+   */
+  test('日別集計の詳細検索はリセットのあともクレジットで絞れる', async ({ page }) => {
+    await page.goto('/summary/daily');
+    await page.getByText('詳細検索').click();
+
+    const modal = page.locator('#search_modal');
+    await modal.getByRole('button', { name: 'リセット' }).click();
+    await expect(modal.getByLabel('全て')).toBeChecked();
+
+    await modal.getByLabel('含む', { exact: true }).check();
+    await modal.getByRole('button', { name: '検索' }).click();
+
+    await expect(page).toHaveURL(/[?&]credit_flag=1(&|$)/);
+  });
+
+  /**
    * リセットのセレクタがモーダルに閉じていなかったころは、画面中の
    * テキスト入力とセレクトを全て空にしていた。ヘッダーの検索欄が消え、
    * 推移グラフの絞り込みは change が起きないまま「すべて」に変わり、
