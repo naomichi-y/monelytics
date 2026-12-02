@@ -1,6 +1,7 @@
 <?php
 namespace Tests\Controllers\Summary;
 
+use App\Models\ActivityCategory;
 use Tests\TestCase;
 
 class MonthlyControllerTest extends TestCase {
@@ -17,6 +18,31 @@ class MonthlyControllerTest extends TestCase {
     public function testReport()
     {
         $this->assertUserOnlyContent('GET', '/summary/monthly/report');
+    }
+
+    /**
+     * 変動収支の小項目が 1 つも無く、固定収支だけがある利用者の集計表。
+     *
+     * 件数の 0 がそのまま rowspan に入っていた。HTML の rowspan="0" は
+     * 「行グループの終わりまで」なので、「変動収支」の見出しが後ろの
+     * 固定収支の行まで伸び、その行の列が 1 つずつ右へずれる。「-」の行は
+     * </tr> も閉じていなかった。
+     */
+    public function testReportWithoutVariableItemsKeepsTheTableShape()
+    {
+        ActivityCategory::where('cost_type', ActivityCategory::COST_TYPE_VARIABLE)
+            ->get()
+            ->each(fn($activity_category) => $activity_category->delete());
+
+        $this->login();
+        $html = $this->call('GET', '/summary/monthly/report', ['date_month' => date('Y-m')])
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('rowspan="0"', $html);
+        $this->assertSame(substr_count($html, '<tr>'), substr_count($html, '</tr>'), '行が閉じていない');
+        // 表そのものが出ていること。出ていなければ上の 2 つは何も見ていない。
+        $this->assertStringContainsString('固定収支', $html);
     }
 
     public function testCalendar()
