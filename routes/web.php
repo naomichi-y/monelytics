@@ -20,7 +20,14 @@ Route::get('/', ['uses' => 'IndexController@getIndex', 'as' => 'home']);
 Route::group(['namespace' => 'User', 'prefix' => 'user'], function($route) {
     $route->get('login', 'SessionController@getLogin');
     // 総当たりを抑える。失敗も成功も同じ IP で数える。
-    $route->post('login', 'SessionController@postLogin')->middleware('throttle:' . config('app.rate_limits.login'));
+    //
+    // 末尾の名前は数える場所を分けるためのもの。throttle の鍵は既定では
+    // 「ドメインと IP」だけで、どのルートかを含まない。付けていなかった
+    // ころは login・会員登録・問い合わせが 1 つのカウンタを分け合い、
+    // 窓の長さは最初に数えたルートのものになっていた。ログインを 1 回
+    // 送れば会員登録の 60 分の窓が 10 分で切れ、逆にログインを何度か
+    // 間違えただけの人が問い合わせまで 429 で弾かれた。
+    $route->post('login', 'SessionController@postLogin')->middleware('throttle:' . config('app.rate_limits.login') . ',login');
     // POST にしてあるのは、GET だと <img src="/user/logout"> を踏ませるだけで
     // 他人をログアウトさせられるため。副作用のある操作は CSRF の検証が
     // 走る側へ置く。
@@ -32,12 +39,12 @@ Route::group(['namespace' => 'User', 'prefix' => 'user'], function($route) {
 
     // 登録フォームに CAPTCHA がなく、同一 IP から際限なく作成できていた。
     $route->resource('', 'RegistrationController', ['only' => ['index', 'create', 'store']])
-        ->middlewareFor('store', 'throttle:' . config('app.rate_limits.registration'));
+        ->middlewareFor('store', 'throttle:' . config('app.rate_limits.registration') . ',registration');
 });
 
 Route::group(['prefix' => 'contact'], function($route) {
     // 問い合わせも同様に無制限だった。
-    $route->post('send', 'ContactController@send')->middleware('throttle:' . config('app.rate_limits.contact'));
+    $route->post('send', 'ContactController@send')->middleware('throttle:' . config('app.rate_limits.contact') . ',contact');
     $route->get('done', 'ContactController@done');
 });
 Route::resource('contact', 'ContactController', ['only' => ['index']]);
