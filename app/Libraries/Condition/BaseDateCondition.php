@@ -69,10 +69,12 @@ class BaseDateCondition extends BaseCondition {
      */
     private function isValidDate($date)
     {
-        $pattern = '/([0-9]{4})[-\/]([0-9]{1,2})[-\/]([0-9]{1,2})/';
+        // 両端を閉じる。閉じていないと '2026-01-01zzz' や 'x2026-01-01' も
+        // 日付を含むので通り、その先の new DateTime が例外を投げて 500 になる。
+        $pattern = '/\A([0-9]{4})[-\/]([0-9]{1,2})[-\/]([0-9]{1,2})\z/';
         $result = false;
 
-        if (preg_match($pattern, $date, $matches)) {
+        if (preg_match($pattern, (string) $date, $matches)) {
             $result = checkdate($matches[2], $matches[3], $matches[1]);
         }
 

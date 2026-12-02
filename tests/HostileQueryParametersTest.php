@@ -42,6 +42,11 @@ class HostileQueryParametersTest extends TestCase {
             '/settings/activityCategory?keyword[]=x',
             '/settings/activityCategoryItem?activity_category_id[]=1',
             '/gadget/variable-expense?keyword[]=x',
+            // 日付らしい部分を含むだけの文字列。パターンが両端を閉じていなかった
+            // ころは妥当と判定され、その先の new DateTime が例外を投げていた。
+            '/summary/monthly/calendar?date_month=x2026-01',
+            '/summary/monthly?begin_date=2026-01-01zzz&end_date=2026-01-31',
+            '/summary/daily?begin_date=2026-01-01zzz&end_date=2026-01-31',
             '/gadget/activity-history?keyword[]=x',
             '/holidays?year[]=1',
             '/user?nickname[]=x&email[]=x',
