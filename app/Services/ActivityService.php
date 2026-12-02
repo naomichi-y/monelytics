@@ -445,7 +445,11 @@ class ActivityService
             ->where('acg.user_id', '=', $user_id)
             ->where('ac.user_id', '=', $user_id)
             ->where('ac.cost_type', '=', Models\ActivityCategory::COST_TYPE_CONSTANT)
-            ->where('acg.delete_date')
+            // 結合した表は全て論理削除でも絞る。大項目を消すと小項目も連鎖で
+            // 消えるが、連鎖は所有者の一致する行にしか及ばない。親だけが
+            // 消えた行が 1 つでもあると、消したはずの項目がここへ戻る。
+            ->whereNull('acg.delete_date')
+            ->whereNull('ac.delete_date')
             ->orderBy('ac.sort_order', 'asc')
             ->orderBy('acg.sort_order', 'asc');
 
@@ -598,6 +602,8 @@ class ActivityService
             ->where('acg.user_id', '=', $user_id)
             ->where('ac.user_id', '=', $user_id)
             ->whereNull('acg.delete_date')
+            // @see getConstantCosts。大項目の側も絞る。
+            ->whereNull('ac.delete_date')
             // ONLY_FULL_GROUP_BY 対策。acg.id は主キーで、以下の列はいずれも
             // acg -> ac の経路で関数従属するため、追加しても group は分割されない。
             ->groupBy('ac.cost_type')
@@ -732,6 +738,10 @@ class ActivityService
                 ->where('a.user_id', '=', $user_id)
                 ->whereBetween('a.activity_date', [$begin_date, $end_date])
                 ->whereNull('a.delete_date')
+                // @see getConstantCosts。収支しか絞っておらず、消した小項目や
+                // 大項目の収支がカレンダーにだけ残りえた。
+                ->whereNull('acg.delete_date')
+                ->whereNull('ac.delete_date')
                 ->groupBy('a.activity_date')
                 ->groupBy('ac.cost_type')
                 ->orderBy('a.activity_date', 'asc');
