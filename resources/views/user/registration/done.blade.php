@@ -4,24 +4,12 @@
 登録完了
 @stop
 
-@section('include_header')
-    <script>
-        $(function() {
-            $(":button").click(function() {
-                location.href = '/dashboard';
-            });
-        });
-    </script>
-@stop
-
 @section('content')
-    <script>
-        spikeLoader.conversion('cv_jK3zdre5d');
-    </script>
     <div class="text-center">
         <p class="lead">ご登録ありがとうございました! それではさっそく使い始めましょう!</p>
-        {!! Form::open() !!}
-            {!! Form::button('ホームへ移動する', ['class' => 'btn btn-info btn-lg']) !!}
-        {!! Form::close() !!}
+        {{-- 行き先が決まっているのでリンクにする。以前はボタンに JS で
+             $(":button") を束ねており、ナビの開閉・検索・ログアウトのボタンまで
+             ダッシュボードへ飛ばしていた。狭い画面ではメニューが開けなかった。 --}}
+        <a href="/dashboard" class="btn btn-info btn-lg">ホームへ移動する</a>
     </div>
 @stop
