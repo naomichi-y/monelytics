@@ -171,6 +171,56 @@ class ActivityServiceTest extends TestCase {
     }
 
     /**
+     * 前月からの増減は額の大きさで取る。支出は DB 上負だが、使った額が
+     * 増えたら正になる。収入と向きを揃え、矢印 1 つで表せるようにするため。
+     * 増えたことの良し悪しは収支で逆になるので、収支の種類も返す。
+     */
+    public function testMonthOverMonthChangesCompareMagnitude()
+    {
+        $month = $this->monthBefore(2);
+        $previous_month = $this->monthBefore(3);
+        $expense = ActivityCategoryItemTableSeeder::TYPE_VARIABLE_EXPENSE_CREDIT_DISABLE;
+        $income = ActivityCategoryItemTableSeeder::TYPE_VARIABLE_INCOME_CREDIT_DISABLE;
+
+        $this->createActivity($expense, $previous_month . '-05', -1000);
+        $this->createActivity($expense, $month . '-05', -2600);
+        $this->createActivity($income, $previous_month . '-05', 5000);
+        $this->createActivity($income, $month . '-05', 4100);
+
+        $condition = new MonthlySummaryCondition(['date_month' => $month]);
+        $summary = $this->activity->getMonthlySummary($this->getUser()->id, $condition);
+        $changes = $this->activity->getMonthOverMonthChanges($summary, $this->getPreviousMonthSummary($month));
+
+        $this->assertSame(['difference' => 1600, 'balance_type' => ActivityCategory::BALANCE_TYPE_EXPENSE], $changes[$expense]);
+        $this->assertSame(['difference' => -900, 'balance_type' => ActivityCategory::BALANCE_TYPE_INCOME], $changes[$income]);
+
+        // 両月とも記録のない小項目は差が 0 (画面には何も出ない)。
+        $this->assertSame(0, $changes[ActivityCategoryItemTableSeeder::TYPE_CONSTANT_EXPENSE_CREDIT_DISABLE]['difference']);
+    }
+
+    /**
+     * 比べる月を決められない (日付範囲など) ときは何も返さない。前月の側に
+     * ない小項目も返さない。0 円として扱うと、作っただけで「増えた」と出る。
+     */
+    public function testMonthOverMonthChangesSkipWhatCannotBeCompared()
+    {
+        $month = $this->monthBefore(2);
+        $expense = ActivityCategoryItemTableSeeder::TYPE_VARIABLE_EXPENSE_CREDIT_DISABLE;
+        $summary = $this->activity->getMonthlySummary(
+            $this->getUser()->id,
+            new MonthlySummaryCondition(['date_month' => $month])
+        );
+
+        $empty = ['groups' => [], 'totals' => [], 'period' => [], 'cut_day' => null, 'month' => null];
+        $this->assertSame([], $this->activity->getMonthOverMonthChanges($summary, $empty));
+
+        $previous = $this->getPreviousMonthSummary($month);
+        unset($previous['groups'][$expense]);
+
+        $this->assertArrayNotHasKey($expense, $this->activity->getMonthOverMonthChanges($summary, $previous));
+    }
+
+    /**
      * 前々月の欄も、前々月そのものの月別集計と同じ数字を出す。前月や見ている
      * 月は混ぜない。見出しに出す月も返す。
      */

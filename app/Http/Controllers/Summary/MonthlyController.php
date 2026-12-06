@@ -101,6 +101,8 @@ class MonthlyController extends \App\Http\Controllers\Controller {
             [3, 2, 1]
         );
         $data['comparisons'] = $comparisons[0]['month'] !== null ? $comparisons : [];
+        // 見ている月の欄に添える、前月からの増減の印。比べるのは直前の月だけ。
+        $data['changes'] = $this->activity->getMonthOverMonthChanges($data['summary'], end($comparisons));
         // 見ている月の見出し。日付範囲や「未指定」は 1 つの月を指さないので null。
         $data['current_month'] = !$condition->hasDateRange() && preg_match('/\A\d{4}-\d{2}\z/', (string) $condition->date_month)
             ? $condition->date_month
