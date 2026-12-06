@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -22,26 +23,37 @@ use Illuminate\Support\Facades\Schema;
  * その列で始まる索引がないときだけ張る。
  *
  * 索引を足すだけなので、適用の前後どちらのコードでも動く。
+ *
+ * 途中まで通った状態から再実行できるようにしてある。本番では activities の
+ * 索引を張ったところで activity_categories が落ちた (@see up)。
  */
 return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('activities', function(Blueprint $table) {
-            $table->index(['user_id', 'activity_date']);
-        });
+        // 本番の activity_categories は 2015 年に作られたままで、timestamp 列の
+        // 既定値が '0000-00-00 00:00:00' になっている。Laravel の strict 接続
+        // では、索引を足すだけの ALTER TABLE も表の定義ごと検証され、
+        // 「Invalid default value」で落ちる。改名の migration
+        // (2026_09_21_090000) が同じ理由で直したのは、そのとき触った 2 表
+        // だけだった。作成時の migration が意図していた CURRENT_TIMESTAMP へ
+        // 揃える。新しく作った DB では既にその値なので何も変わらない。
+        //
+        // users と user_credentials にも同じ既定値が残っているが、ここでは
+        // 触らない表なので直さない。ALTER するときに同じ手当てが要る。
+        DB::statement(
+            'ALTER TABLE `activity_categories`'
+                . ' MODIFY `create_date` timestamp NOT NULL DEFAULT current_timestamp(),'
+                . ' MODIFY `last_update_date` timestamp NOT NULL DEFAULT current_timestamp()'
+        );
 
-        Schema::table('activity_categories', function(Blueprint $table) {
-            $table->index('user_id');
-        });
+        $this->addIndexIfMissing('activities', ['user_id', 'activity_date']);
+        $this->addIndexIfMissing('activity_categories', ['user_id']);
+        $this->addIndexIfMissing('activity_category_items', ['user_id']);
 
-        Schema::table('activity_category_items', function(Blueprint $table) {
-            $table->index('user_id');
-
-            if (!$this->hasIndexStartingWith('activity_category_items', 'activity_category_id')) {
-                $table->index('activity_category_id');
-            }
-        });
+        if (!$this->hasIndexStartingWith('activity_category_items', 'activity_category_id')) {
+            $this->addIndexIfMissing('activity_category_items', ['activity_category_id']);
+        }
     }
 
     public function down(): void
@@ -58,6 +70,25 @@ return new class extends Migration
         // あった DB では、どちらで張ったのかを見分けられないため。
         Schema::table('activity_category_items', function(Blueprint $table) {
             $table->dropIndex(['user_id']);
+        });
+    }
+
+    /**
+     * 同じ列の組の索引がまだないときだけ張る。
+     *
+     * @param string $table
+     * @param array $columns
+     */
+    private function addIndexIfMissing($table, array $columns)
+    {
+        foreach (Schema::getIndexes($table) as $index) {
+            if ($index['columns'] === $columns) {
+                return;
+            }
+        }
+
+        Schema::table($table, function(Blueprint $blueprint) use ($columns) {
+            $blueprint->index($columns);
         });
     }
 
