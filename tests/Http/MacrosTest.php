@@ -22,6 +22,17 @@ class MacrosTest extends TestCase {
     }
 
     /**
+     * 日付範囲で比べる欄の見出し。年は省き、1 日だけなら範囲にしない。
+     */
+    public function testShortDateRange()
+    {
+        $this->assertSame('11/1〜11/7', Html::shortDateRange('2026-11-01', '2026-11-07'));
+        $this->assertSame('12/25〜1/5', Html::shortDateRange('2025-12-25', '2026-01-05'));
+        $this->assertSame('2/28', Html::shortDateRange('2025-02-28', '2025-02-28'));
+        $this->assertNull(Html::shortDateRange(null, '2025-02-28'));
+    }
+
+    /**
      * 前月からの増減は矢印で出す。向きは額の大きさ、色は家計にとっての
      * 良し悪し。支出が増えたら上向きの赤、収入が増えたら上向きの緑。
      *

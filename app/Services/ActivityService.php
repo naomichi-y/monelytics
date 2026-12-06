@@ -802,9 +802,19 @@ class ActivityService
      * 額を前月の丸ごとと並べると、必ず前月のほうが多く見えるため。それより
      * 前の月も同じ日で切る。並べた欄の日数を揃えないと、横に見比べられない。
      *
-     * 次の場合は前月を決められないので空で返す。
-     *  - 詳細検索で任意の日付が指定されている
-     *  - 未来の月、または「未指定」(全期間) が指定されている
+     * 詳細検索で日付範囲を指定しているときは、その範囲を月単位でずらした
+     * 期間と比べる (12/1〜12/7 なら 11/1〜11/7)。ずらし方は
+     * buildRangeComparisonPeriod を参照。
+     *
+     * 次の場合は比べる期間を決められないので空で返す。
+     *  - 「未指定」(全期間) が指定されている
+     *  - 日付範囲の片側だけが指定されている、または開始日が終了日より後
+     *  - 日付範囲が 1 か月より長い。1 か月ずらした期間が元の範囲と重なり、
+     *    同じ収支が 2 つの欄に数えられる
+     *
+     * 未来の月も比べる。以前は空で返していたが、並べるのは過ぎた月か
+     * 見ている月より前の月で、決められない理由はない。予定として先の日付で
+     * 入れた収支 (家賃など) を前の月と見比べられる。
      *
      * @param int $user_id
      * @param Condition\MonthlySummaryCondition $condition
@@ -812,39 +822,43 @@ class ActivityService
      * @return array ['groups' => [小項目 ID => 金額], 'totals' => [income|expense|total => 金額],
      *                'period' => [begin_date|end_date|previous_begin_date|previous_end_date],
      *                'cut_day' => 前月を末日より前で切った日 (丸ごとなら null),
-     *                'month' => 比べた月 ('Y-m'。空のときは null)]
+     *                'month' => 比べた月 ('Y-m'。日付範囲で比べたときと空のときは null)]
      *               金額は集計表の小項目合計・収入合計・支出合計・合計と同じ値の
      *               取り方。period は今月側と前月側の期間。呼び出し側で日付を
      *               組み直すと、ここでの月末の丸め方 (3/31 に対する 2/28) と
      *               ずれるため返す。month は見出しに出す月で、同じ理由で返す。
+     *               日付範囲のときの見出しは period の日付から作る。
      */
     public function getPreviousMonthSummary($user_id, Condition\MonthlySummaryCondition $condition, $months_ago = 1)
     {
         $empty = ['groups' => [], 'totals' => [], 'period' => [], 'cut_day' => null, 'month' => null];
-
-        if (strlen((string) $condition->begin_date) || strlen((string) $condition->end_date)) {
-            return $empty;
-        }
-
-        $date_month = $condition->date_month ?: date('Y-m');
-
-        if (!preg_match('/\A\d{4}-\d{2}\z/', $date_month)) {
-            return $empty;
-        }
-
-        if ($date_month > date('Y-m')) {
-            return $empty;
-        }
-
-        $period = $this->buildComparisonPeriod($date_month, null, $months_ago);
-
-        // 前月を末日より前で切ったときは、その日を返す。画面の見出しに出さないと、
-        // 前月の月別集計と数字が合わずに間違って見える。3/31 に対する 2/28 の
-        // ように、切った日が末日と重なるときは丸ごとなので返さない。
+        $month = null;
         $cut_day = null;
 
-        if ($period['previous_end_date'] !== date('Y-m-t', strtotime($period['previous_begin_date']))) {
-            $cut_day = (int) date('j', strtotime($period['previous_end_date']));
+        if ($condition->hasDateRange()) {
+            $period = $this->buildRangeComparisonPeriod($condition->getDateRange(), $months_ago);
+
+            if ($period === null) {
+                return $empty;
+            }
+
+        } else {
+            $date_month = $condition->date_month ?: date('Y-m');
+
+            if (!preg_match('/\A\d{4}-\d{2}\z/', $date_month)) {
+                return $empty;
+            }
+
+            $period = $this->buildComparisonPeriod($date_month, null, $months_ago);
+            $month = substr($period['previous_begin_date'], 0, 7);
+
+            // 前月を末日より前で切ったときは、その日を返す。画面の見出しに出さないと、
+            // 前月の月別集計と数字が合わずに間違って見える。3/31 に対する 2/28 の
+            // ように、切った日が末日と重なるときは丸ごとなので返さない。
+            // 日付範囲のときは見出しに期間そのものを出すので要らない。
+            if ($period['previous_end_date'] !== date('Y-m-t', strtotime($period['previous_begin_date']))) {
+                $cut_day = (int) date('j', strtotime($period['previous_end_date']));
+            }
         }
 
         $summary = $this->getMonthlySummary($user_id, new Condition\MonthlySummaryCondition([
@@ -871,7 +885,7 @@ class ActivityService
             ],
             'period' => $period,
             'cut_day' => $cut_day,
-            'month' => substr($period['previous_begin_date'], 0, 7)
+            'month' => $month
         ];
     }
 
@@ -919,6 +933,80 @@ class ActivityService
         }
 
         return $changes;
+    }
+
+    /**
+     * 詳細検索の日付範囲を、月単位でずらした期間と比べるための 2 つの期間を
+     * 組み立てる。12/1〜12/7 を 1 か月ずらすと 11/1〜11/7。
+     *
+     * 日数でずらさない (7 日の範囲を 7 日前へ、など)。月の同じ日どうしを
+     * 並べるほうが、給与日や引き落とし日のように月の決まった日に起きる
+     * 収支が同じ欄に揃う。
+     *
+     * 末日で終わる範囲は、ずらした先でも末日で終える。11/1〜11/30 を 1 か月
+     * ずらして 10/1〜10/30 にすると、31 日の収支が抜ける。ずらした先に
+     * 同じ日がない日 (3/30 に対する 2 月) は、その月の末日に寄せる。
+     *
+     * 次の場合は null を返す (比べない)。
+     *  - 開始日か終了日の片方しかない、または開始日が終了日より後
+     *  - 1 か月ずらした範囲が元の範囲と重なる (範囲が 1 か月より長い)。
+     *    同じ収支が隣り合う 2 つの欄に数えられ、増減が読めなくなる
+     *
+     * @param stdClass $date_range BaseDateCondition::getDateRange() の戻り値
+     * @param int $months_ago 何か月ずらすか
+     * @return array|null [begin_date|end_date|previous_begin_date|previous_end_date]
+     */
+    private function buildRangeComparisonPeriod($date_range, $months_ago)
+    {
+        $begin_date = $date_range->begin_date;
+        $end_date = $date_range->end_date;
+
+        if ($begin_date === null || $end_date === null) {
+            return null;
+        }
+
+        // getDateRange は '2026-12-1' のような 0 なしの日付もそのまま返す。
+        // 文字列で大小を比べるので、ここで形を揃える。
+        $begin_date = date('Y-m-d', strtotime($begin_date));
+        $end_date = date('Y-m-d', strtotime($end_date));
+
+        if ($begin_date > $end_date) {
+            return null;
+        }
+
+        if ($this->shiftDateByMonths($end_date, 1) >= $begin_date) {
+            return null;
+        }
+
+        return [
+            'begin_date' => $begin_date,
+            'end_date' => $end_date,
+            'previous_begin_date' => $this->shiftDateByMonths($begin_date, $months_ago),
+            'previous_end_date' => $this->shiftDateByMonths($end_date, $months_ago)
+        ];
+    }
+
+    /**
+     * 日付を $months_ago か月前の同じ日へずらす。
+     *
+     * 末日は末日へ (11/30 は 10/31)。同じ日がない月では末日に寄せる
+     * (3/30 は 2/28)。strtotime の '-1 month' は 3/30 を 3/2 へ繰り越す。
+     *
+     * @param string $date 'Y-m-d'
+     * @param int $months_ago
+     * @return string 'Y-m-d'
+     */
+    private function shiftDateByMonths($date, $months_ago)
+    {
+        $timestamp = strtotime($date);
+        $target_begin = strtotime(date('Y-m-01', $timestamp) . ' -' . (int) $months_ago . ' month');
+        $target_last_day = (int) date('t', $target_begin);
+
+        $day = date('j', $timestamp) === date('t', $timestamp)
+            ? $target_last_day
+            : min((int) date('j', $timestamp), $target_last_day);
+
+        return date('Y-m-', $target_begin) . sprintf('%02d', $day);
     }
 
     /**

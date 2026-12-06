@@ -54,23 +54,60 @@ class MonthlyControllerTest extends TestCase {
     }
 
     /**
-     * 日付範囲では比べる月を決められない。月を書けない空の列は出さず、
-     * 金額は 1 列だけになる。合計の行も同じ列数で閉じる。
+     * 日付範囲でも 4 つの期間を並べる。範囲を月単位でずらした期間で、
+     * 見出しには期間そのものを書く。
      */
-    public function testReportWithDateRangeHasOnlyOneAmountColumn()
+    public function testReportWithDateRangeShowsFourShiftedRanges()
     {
         $this->login();
         $html = $this->call('GET', '/summary/monthly/report', [
-            'begin_date' => date('Y-m-01'),
-            'end_date' => date('Y-m-d'),
+            'begin_date' => '2025/03/01',
+            'end_date' => '2025/03/07',
         ])->assertOk()->getContent();
 
-        preg_match('#<thead>(.*?)</thead>#s', $html, $matches);
-        $this->assertSame(4, substr_count($matches[1], '<th'));
-        $this->assertStringContainsString('期間合計', $matches[1]);
+        $this->assertSame(
+            ['収支タイプ', '大項目', '小項目', '12/1〜12/7', '1/1〜1/7', '2/1〜2/7', '3/1〜3/7'],
+            $this->headingsOf($html)
+        );
+
+        preg_match('#<tfoot>(.*?)</tfoot>#s', $html, $matches);
+        $this->assertSame(12, substr_count($matches[1], '<td'));
+    }
+
+    /**
+     * 1 か月より長い範囲は、ずらすと元の範囲と重なるので比べない。見出しを
+     * 書けない空の列は出さず、金額は 1 列。合計の行も同じ列数で閉じる。
+     * 「期間合計」と書くのは、範囲の両端が揃っていない「未指定」などだけ。
+     */
+    public function testReportWithLongDateRangeHasOnlyOneAmountColumn()
+    {
+        $this->login();
+        $html = $this->call('GET', '/summary/monthly/report', [
+            'begin_date' => '2025/03/15',
+            'end_date' => '2025/04/20',
+        ])->assertOk()->getContent();
+
+        $this->assertSame(['収支タイプ', '大項目', '小項目', '3/15〜4/20'], $this->headingsOf($html));
 
         preg_match('#<tfoot>(.*?)</tfoot>#s', $html, $matches);
         $this->assertSame(3, substr_count($matches[1], '<td'));
+
+        $html = $this->call('GET', '/summary/monthly/report', ['date_month' => 'all'])->getContent();
+        $this->assertSame(['収支タイプ', '大項目', '小項目', '期間合計'], $this->headingsOf($html));
+    }
+
+    /**
+     * @param string $html
+     * @return array 見出しの行の文字 (日の注記を含む)
+     */
+    private function headingsOf($html)
+    {
+        preg_match('#<thead>(.*?)</thead>#s', $html, $matches);
+
+        return array_map(
+            fn($heading) => trim(strip_tags($heading)),
+            preg_match_all('#<th[^>]*>(.*?)</th>#s', $matches[1], $cells) ? $cells[1] : []
+        );
     }
 
     /**

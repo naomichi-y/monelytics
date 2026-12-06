@@ -1064,6 +1064,65 @@ test.describe('集計', () => {
   });
 
   /**
+   * 日付範囲で絞っても 4 つの期間を並べる。範囲を月単位でずらした期間で、
+   * 見出しには期間を書く (今月 1 日〜今日なら、その左に前月以前の 1 日〜同じ日)。
+   * 増減の矢印も前月の同じ期間と比べて出る。
+   *
+   * シードの前月の家賃 80,000 円は 1 日なので、どの日に走らせても前月の
+   * 欄に入り、今月の欄では減って出る。
+   */
+  test('日付範囲でも前月以前の同じ期間が並ぶ', async ({ page }) => {
+    const today = new Date();
+    const day = today.getDate();
+    const label = (offset) => {
+      const month = new Date(today.getFullYear(), today.getMonth() + offset, 1);
+      const lastDay = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+      const endDay = Math.min(day, lastDay);
+      const m = month.getMonth() + 1;
+
+      return endDay === 1 ? `${m}/1` : `${m}/1〜${m}/${endDay}`;
+    };
+
+    await page.goto(`/summary/monthly?begin_date=${formatDate(new Date(today.getFullYear(), today.getMonth(), 1))}&end_date=${formatDate(today)}`);
+
+    const table = reportTable(page);
+    await expect(table.getByRole('row').filter({ hasText: '家賃' })).toBeVisible();
+
+    const headings = await page.locator('#tab-container thead').first().locator('th')
+      .evaluateAll((cells) => cells.map((cell) => cell.textContent.trim()));
+    expect(headings).toEqual(['収支タイプ', '大項目', '小項目', label(-3), label(-2), label(-1), label(0)]);
+
+    const rentCells = table.getByRole('row').filter({ hasText: '家賃' }).locator('td');
+    await expect(rentCells).toHaveCount(4);
+    await expect(rentCells.nth(2)).toHaveText('-80,000 円');
+    await expect(rentCells.nth(3).locator('.change')).toHaveAttribute('title', '前月より -80,000 円');
+  });
+
+  /**
+   * 日付範囲の見出しは月の名前より長い。最も長くなる「11/30〜12/31」でも、
+   * md の幅で 1 行に収まること。折り返すと見出しの行だけが高くなる。
+   */
+  test('日付範囲の見出しが md の幅でも 1 行に収まる', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto('/summary/monthly?begin_date=2025/12/31&end_date=2026/01/30');
+
+    const headings = page.locator('#tab-container thead').first().locator('th');
+    await expect(headings).toHaveCount(7);
+    await expect(headings.nth(3)).toHaveText('9/30〜10/30');
+
+    // 実際の見出しを、最も長い文字に差し替えて測る。
+    const heights = await headings.evaluateAll((cells) => cells.slice(3).map((cell) => {
+      cell.textContent = '11/30〜12/31';
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+
+      return range.getClientRects().length;
+    }));
+
+    expect(heights.every((lines) => lines === 1)).toBe(true);
+  });
+
+  /**
    * 4 つの金額の列は同じ幅で、7 桁の額がどれにも収まる。狭い md 幅で測る。
    * 今月の欄は増減の矢印と並べて測る。
    */

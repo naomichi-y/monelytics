@@ -366,6 +366,30 @@ Html::macro('withUnit', function($markup) {
 });
 
 /**
+ * 月別集計の見出しに出す期間。「11/1〜11/7」のように年を省いて月と日だけ。
+ * 1 日だけなら「11/1」。
+ *
+ * 日付範囲で絞ったときの各欄は、範囲を月単位でずらした期間になる。月の
+ * 名前だけでは何日から何日までか分からず、月末を寄せた欄 (3/30 に対する
+ * 2/28) では日数が違うことも読めないので、期間をそのまま書く。年は帯に
+ * 出ている範囲から読める。
+ *
+ * @param string|null $begin_date 'Y-m-d'
+ * @param string|null $end_date 'Y-m-d'
+ * @return string|null どちらかが欠けていれば null
+ */
+Html::macro('shortDateRange', function($begin_date, $end_date) {
+    if (!$begin_date || !$end_date) {
+        return null;
+    }
+
+    $begin = date('n/j', strtotime($begin_date));
+    $end = date('n/j', strtotime($end_date));
+
+    return $begin === $end ? $begin : $begin . '〜' . $end;
+});
+
+/**
  * 前月からの増減を矢印のアイコンで返す。月別集計の小項目に添える。
  *
  * 矢印の向きは額の大きさ。支出なら使った額、収入なら入った額が増えたら
