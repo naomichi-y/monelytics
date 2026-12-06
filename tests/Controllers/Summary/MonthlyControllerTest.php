@@ -22,6 +22,58 @@ class MonthlyControllerTest extends TestCase {
     }
 
     /**
+     * 金額の列は 3 か月前から見ている月までの 4 つを月の名前で出す。見ている
+     * 月は現金とクレジットに分けない。
+     */
+    public function testReportShowsThreeMonthsByName()
+    {
+        $month = date('Y-m', strtotime(date('Y-m-01') . ' -4 months'));
+        $labels = array_map(
+            fn($months) => (int) date('n', strtotime($month . '-01 -' . $months . ' months')) . '月',
+            [3, 2, 1, 0]
+        );
+
+        $this->login();
+        $html = $this->call('GET', '/summary/monthly/report', ['date_month' => $month])
+            ->assertOk()
+            ->getContent();
+
+        preg_match('#<thead>(.*?)</thead>#s', $html, $matches);
+        $headings = array_map(
+            fn($heading) => trim(strip_tags($heading)),
+            preg_match_all('#<th[^>]*>(.*?)</th>#s', $matches[1], $cells) ? $cells[1] : []
+        );
+
+        $this->assertSame(array_merge(['収支タイプ', '大項目', '小項目'], $labels), $headings);
+        $this->assertStringNotContainsString('現金収支額', $html);
+        $this->assertStringNotContainsString('クレジット収支額', $html);
+
+        // 当月は「今月」。
+        $html = $this->call('GET', '/summary/monthly/report', ['date_month' => date('Y-m')])->getContent();
+        $this->assertMatchesRegularExpression('#<th class="text-center">今月</th>#', $html);
+    }
+
+    /**
+     * 日付範囲では比べる月を決められない。月を書けない空の列は出さず、
+     * 金額は 1 列だけになる。合計の行も同じ列数で閉じる。
+     */
+    public function testReportWithDateRangeHasOnlyOneAmountColumn()
+    {
+        $this->login();
+        $html = $this->call('GET', '/summary/monthly/report', [
+            'begin_date' => date('Y-m-01'),
+            'end_date' => date('Y-m-d'),
+        ])->assertOk()->getContent();
+
+        preg_match('#<thead>(.*?)</thead>#s', $html, $matches);
+        $this->assertSame(4, substr_count($matches[1], '<th'));
+        $this->assertStringContainsString('期間合計', $matches[1]);
+
+        preg_match('#<tfoot>(.*?)</tfoot>#s', $html, $matches);
+        $this->assertSame(3, substr_count($matches[1], '<td'));
+    }
+
+    /**
      * 変動収支の小項目が 1 つも無く、固定収支だけがある利用者の集計表。
      *
      * 件数の 0 がそのまま rowspan に入っていた。HTML の rowspan="0" は

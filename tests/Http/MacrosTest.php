@@ -7,6 +7,21 @@ use Tests\TestCase;
 
 class MacrosTest extends TestCase {
     /**
+     * 月別集計の見出しは「前月」「前々月」ではなく月そのもので出す。前々月は
+     * 読んで一瞬どの月か迷う。当月だけは「今月」。月は先頭の 0 を落とす。
+     */
+    public function testMonthLabel()
+    {
+        $this->assertSame('今月', Html::monthLabel(date('Y-m')));
+        $this->assertSame('3月', Html::monthLabel('2026-03'));
+        $this->assertSame('10月', Html::monthLabel('2025-10'));
+
+        // 1 つの月を指さないとき (日付範囲・「未指定」) は呼び出し側が別の見出しを出す。
+        $this->assertNull(Html::monthLabel(null));
+        $this->assertNull(Html::monthLabel('all'));
+    }
+
+    /**
      * 区切りの '&' は Html::link が一度だけ逃がす。'&amp;' を渡して二重に
      * なると、2 つ目以降のパラメータ名が amp;xxx になって読み捨てられる。
      */
