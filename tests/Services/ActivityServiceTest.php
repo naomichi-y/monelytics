@@ -664,12 +664,12 @@ class ActivityServiceTest extends TestCase {
      * 当月は「今日まで」で期間を切るため、境界を確かめる比較は過去の月で行う。
      * 月初を基準にするのは、31 日に -1 month を足すと月が飛ぶため。
      *
-     * @param int $months
+     * @param int $months 負の数を渡すと先の月
      * @return string
      */
     private function monthBefore($months)
     {
-        return date('Y-m', strtotime(date('Y-m-01') . ' -' . $months . ' months'));
+        return date('Y-m', strtotime(date('Y-m-01') . ' ' . (-$months) . ' months'));
     }
 
     /**
@@ -1035,6 +1035,97 @@ class ActivityServiceTest extends TestCase {
         $this->assertSame(
             ['previous' => null, 'next' => $this->monthBefore(1)],
             $this->activity->getAdjacentMonths($month_list, $this->monthBefore(4))
+        );
+    }
+
+    /**
+     * 固定収支の入力画面の月は、最も古い記録から翌月まで途切れずに並ぶ。
+     *
+     * 記録のある月だけに絞ると、まだ入力していない月を開けない。以前は
+     * 最も新しい記録の月で打ち切って翌月だけを足していたため、入力を空けた
+     * 月と当月が選択肢から抜け、前月・翌月のボタンもそこを飛び越えた。
+     */
+    public function testConstantCostMonthlyListHasNoGapUpToNextMonth()
+    {
+        DB::table('activities')->truncate();
+
+        $this->createActivity(
+            ActivityCategoryItemTableSeeder::TYPE_CONSTANT_EXPENSE_CREDIT_DISABLE,
+            $this->monthBefore(3) . '-05',
+            -1000
+        );
+
+        $month_list = $this->activity->getConstantCostMonthlyList($this->getUser()->id);
+
+        $this->assertSame(
+            [
+                $this->monthBefore(-1),
+                $this->monthBefore(0),
+                $this->monthBefore(1),
+                $this->monthBefore(2),
+                $this->monthBefore(3),
+            ],
+            array_keys($month_list)
+        );
+
+        // 記録のない当月からも、暦の上での隣へ 1 か月ずつ動く。
+        $this->assertSame(
+            ['previous' => $this->monthBefore(1), 'next' => $this->monthBefore(-1)],
+            $this->activity->getAdjacentMonths($month_list, $this->monthBefore(0))
+        );
+    }
+
+    /**
+     * 翌月より先に記録があれば、そこまで延ばす。並びは降順のまま。
+     *
+     * 以前は翌月を無条件に先頭へ足しており、翌月だけが順を外れていた。
+     * getAdjacentMonths は降順を前提にしているので、当月の「翌月」が
+     * 3 か月先を指してしまう。
+     */
+    public function testConstantCostMonthlyListStaysDescendingWithFutureRecord()
+    {
+        DB::table('activities')->truncate();
+
+        $this->createActivity(
+            ActivityCategoryItemTableSeeder::TYPE_CONSTANT_EXPENSE_CREDIT_DISABLE,
+            $this->monthBefore(-3) . '-05',
+            -1000
+        );
+
+        $month_list = $this->activity->getConstantCostMonthlyList($this->getUser()->id);
+
+        $this->assertSame(
+            [
+                $this->monthBefore(-3),
+                $this->monthBefore(-2),
+                $this->monthBefore(-1),
+                $this->monthBefore(0),
+            ],
+            array_keys($month_list)
+        );
+
+        $this->assertSame(
+            ['previous' => null, 'next' => $this->monthBefore(-1)],
+            $this->activity->getAdjacentMonths($month_list, $this->monthBefore(0))
+        );
+    }
+
+    /**
+     * 記録が 1 件もなくても当月と翌月は選べる。変動収支の記録は数えない。
+     */
+    public function testConstantCostMonthlyListWithoutRecord()
+    {
+        DB::table('activities')->truncate();
+
+        $this->createActivity(
+            ActivityCategoryItemTableSeeder::TYPE_VARIABLE_EXPENSE_CREDIT_DISABLE,
+            $this->monthBefore(5) . '-05',
+            -100
+        );
+
+        $this->assertSame(
+            [$this->monthBefore(-1) => str_replace('-', '/', $this->monthBefore(-1)), $this->monthBefore(0) => date('Y/m')],
+            $this->activity->getConstantCostMonthlyList($this->getUser()->id)
         );
     }
 

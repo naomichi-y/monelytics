@@ -46,6 +46,12 @@ class ConstantController extends \App\Http\Controllers\Controller {
         $data['constant_costs'] = $this->activity->getConstantCosts($user_id, $target_month);
         $data['selected_date_month'] = $target_month;
 
+        // 前月・翌月のボタンが指す先。月別集計と同じく、セレクトの選択肢の
+        // 中だけを動く。こちらの選択肢は記録のない月も含めて途切れずに並ぶ
+        // (@see ActivityService::getConstantCostMonthlyList) ので、暦の上での
+        // 隣へ 1 か月ずつ進み、選択肢の両端で押せなくなる。
+        $data['adjacent_months'] = $this->activity->getAdjacentMonths($data['date_months'], $target_month);
+
         return View::make('cost/constant/create', $data);
     }
 

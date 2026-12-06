@@ -13,6 +13,13 @@
                 $("#search_form").submit();
             });
 
+            // 前月・翌月。月別集計と同じく、セレクトを動かしてフォームを送る。
+            // 値を代入しても change は起きないため、送信は自分で呼ぶ。
+            $(".month_step").click(function() {
+                $("#date_month").val($(this).data("month"));
+                $("#search_form").submit();
+            });
+
             $('table').responsiveTable();
             $("[name^=activity_date]").dateFormat("[name^=activity_date]");
             $("[name^=activity_date]").first().disableDatepickerFocus();
@@ -21,13 +28,37 @@
 @stop
 
 @section('function')
-    {!! Form::open(['url' => 'cost/constant/create', 'id' => 'search_form', 'method' => 'get']) !!}
-        <div class="row g-2 align-items-center form-group-adjust">
-            <div class="col-md-6 offset-md-6">
-                {!! Form::select('date_month', $date_months, $selected_date_month, ['class' => 'form-select', 'id' =>  'date_month']) !!}
+    {{-- 帯の形は月別集計に揃える。同じ「月を選ぶ」操作が画面ごとに違う
+         場所にあると、行き来するたびに探すことになる。 --}}
+    <div class="card card-body">
+        {!! Form::open(['url' => 'cost/constant/create', 'id' => 'search_form', 'method' => 'get']) !!}
+            <div class="row g-2 align-items-center form-group-adjust">
+                <div class="col">
+                    {!! Form::select('date_month', $date_months, $selected_date_month, ['class' => 'form-select', 'id' =>  'date_month']) !!}
+                </div>
             </div>
-        </div>
-    {!! Form::close() !!}
+            {{-- 前月・翌月はセレクトの左右ではなく下に置く。帯は col-md-4 の
+                 中にあり、md では左右に挟むと月の表示が「2026」で切れる。 --}}
+            <div class="row g-2 mt-1">
+                <div class="col-6 d-grid">
+                    {{-- 押せるかどうかは、その向きに選択肢があるかで決まる
+                         (@see ConstantController::create)。 --}}
+                    {!! Form::button('<span class="bi bi-chevron-left"></span> 前月', [
+                        'class' => 'btn btn-secondary btn-sm month_step',
+                        'data-month' => $adjacent_months['previous'],
+                        'disabled' => $adjacent_months['previous'] === null,
+                    ]) !!}
+                </div>
+                <div class="col-6 d-grid">
+                    {!! Form::button('翌月 <span class="bi bi-chevron-right"></span>', [
+                        'class' => 'btn btn-secondary btn-sm month_step',
+                        'data-month' => $adjacent_months['next'],
+                        'disabled' => $adjacent_months['next'] === null,
+                    ]) !!}
+                </div>
+            </div>
+        {!! Form::close() !!}
+    </div>
 @stop
 
 @section('content')
