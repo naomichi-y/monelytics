@@ -37,7 +37,7 @@ test.describe('集計', () => {
 
     await page.getByRole('tab', { name: 'カレンダー' }).click();
     // カレンダーにしかない要素で待つ。集計表のタブは切り替えたあとも DOM に
-    // 残り、見出しに「N日まで」を持つので、'日' の文字を探すだけでは
+    // 残り、表の下に期間の注記を持つので、'日' の文字を探すだけでは
     // カレンダーが届いていなくても通る。
     await expect(page.locator('#tabs .amount-row').first()).toBeVisible();
 
@@ -930,8 +930,10 @@ test.describe('集計', () => {
    * 率では元が小さい小項目が跳ね上がり、差額では負の額の隣で差の符号が
    * 読み違えられた。
    *
-   * 当月は前月も今日と同じ日で切るので、見出しにその日を書く。書かないと、
-   * 前月の月別集計と数字が合わずに間違って見える。
+   * 当月は前月も今日と同じ日で切るので、切った期間を書く。書かないと、
+   * 前月の月別集計と数字が合わずに間違って見える。書くのは表の下に 1 度
+   * だけ、日付の範囲で (11/1〜11/6)、表の右端に揃える。見出しごとに
+   * 「N日まで」と添えると、同じ文言が 3 列続いた。
    *
    * 額は他の金額欄と同じく、前月の期間で絞った日別集計へのリンクにする。
    */
@@ -946,13 +948,34 @@ test.describe('集計', () => {
     const table = reportTable(page);
     // 見出しは固定ヘッダが複製した表の側にある (reportTable は本体を指す)。
     // 「前月」ではなく月の名前で出る。
-    const heading = page.locator('#tab-container th').filter({ hasText: `${previousBegin.getMonth() + 1}月` }).first();
+    const previousLabel = `${previousBegin.getMonth() + 1}月`;
+    const heading = page.locator('#tab-container th').filter({ hasText: previousLabel }).first();
+    await expect(heading).toHaveText(previousLabel);
+
+    const note = page.locator('.cut-day-note');
 
     if (cutDay < previousLastDay) {
-      await expect(heading).toContainText(`${cutDay}日まで`);
+      const m = previousBegin.getMonth() + 1;
+      await expect(note).toHaveCount(1);
+      await expect(note).toContainText(cutDay === 1 ? `${m}/1` : `${m}/1〜${m}/${cutDay}`);
+      await expect(note).not.toContainText(/[0-9]日まで/);
+
+      // 表の下に置き、文字の右端を表の右端に揃える。
+      const box = await note.boundingBox();
+      const tableBox = await table.boundingBox();
+      const textRight = await note.evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+
+        return range.getBoundingClientRect().right;
+      });
+      expect(box.y).toBeGreaterThanOrEqual(tableBox.y + tableBox.height);
+      expect(Math.abs(textRight - (tableBox.x + tableBox.width))).toBeLessThanOrEqual(1);
     } else {
-      await expect(heading).not.toContainText('日まで');
+      await expect(note).not.toContainText(`${previousBegin.getMonth() + 1}/1`);
     }
+    // 見出しは固定ヘッダが表ごと複製しているので、先頭で見る。
+    await expect(page.locator('#tab-container thead').first()).not.toContainText(/[0-9]日まで/);
 
     // シードの前月の食料品は 1 日の 2,000 円だけ。どの日に走らせても切った範囲に入る。
     // 金額の列は 3 か月前・前々月・前月・今月の順。
@@ -1064,6 +1087,38 @@ test.describe('集計', () => {
   });
 
   /**
+   * 表は画面の高さに合わせたスクロール枠に入り、行が多いと枠の下端で切れる。
+   * 注記がそのすぐ下に付くと表の続きに読めるので、枠の下端から 12px 空ける。
+   * 画面を低くして、本番のように表が枠で切れる状態で測る。
+   */
+  test('今日で切った期間の注記が表の枠から離れている', async ({ page }) => {
+    // 月の 1 日に走らせると、比べる月はどれも 1 日だけで切られて注記が出る。
+    // 月末だと丸ごとになって出ないので、そのときは測るものがない。
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await page.goto(`/summary/monthly?date_month=${formatMonth(new Date())}`);
+    await expect(reportTable(page).getByRole('row').filter({ hasText: '食料品' })).toBeVisible();
+
+    const note = page.locator('.cut-day-note');
+    test.skip(await note.count() === 0, '今日は比べる月がどれも丸ごとで、注記が出ない');
+
+    const gap = await note.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+
+      return range.getBoundingClientRect().top - document.querySelector('#tab-container').getBoundingClientRect().bottom;
+    });
+
+    expect(gap).toBeGreaterThanOrEqual(12);
+
+    // 文字は表の本文と同じ大きさ。.note の 0.8em では小さすぎた。
+    const sizes = await note.evaluate((node) => [
+      getComputedStyle(node).fontSize,
+      getComputedStyle(document.querySelector('#tab-container tbody td')).fontSize,
+    ]);
+    expect(sizes[0]).toBe(sizes[1]);
+  });
+
+  /**
    * 日付範囲で絞っても 4 つの期間を並べる。範囲を月単位でずらした期間で、
    * 見出しには期間を書く (今月 1 日〜今日なら、その左に前月以前の 1 日〜同じ日)。
    * 増減の矢印も前月の同じ期間と比べて出る。
@@ -1135,9 +1190,11 @@ test.describe('集計', () => {
 
     const widths = await cells.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width));
     // 幅は列の指定どおりにはならず、表の自動レイアウトが中身の長さで
-    // 少し配り直す。シードでは 3 か月前の欄が「0 円」と短く、他より 1.6px
-    // 狭く出る。見た目に揃って見える 2px までを許す。
-    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(2);
+    // 少し配り直す。シードでは 3 か月前の欄が「0 円」と短く、他より狭く
+    // 出る。見出しに「6日まで」を添えていたころは 1.6px、見出しが月の名前
+    // だけになって中身の差が効くようになり 2.3px。見た目に揃って見える
+    // 3px までを許す。
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(3);
 
     for (const index of [0, 1, 2, 3]) {
       const fits = await cells.nth(index).evaluate((node) => {
