@@ -199,7 +199,7 @@ class ActivityServiceTest extends TestCase {
     }
 
     /**
-     * 比べる月を決められない (日付範囲など) ときは何も返さない。前月の側に
+     * 比べる期間を決められない (「未指定」など) ときは何も返さない。前月の側に
      * ない小項目も返さない。0 円として扱うと、作っただけで「増えた」と出る。
      */
     public function testMonthOverMonthChangesSkipWhatCannotBeCompared()
@@ -532,25 +532,104 @@ class ActivityServiceTest extends TestCase {
     }
 
     /**
-     * 前月を決められない条件では空で返す。
+     * 比べる期間を決められない条件では空で返す。
      */
     public function testPreviousMonthSummaryReturnsEmptyForUncomparableCondition()
     {
-        $month = $this->monthBefore(2);
         $empty = ['groups' => [], 'totals' => [], 'period' => [], 'cut_day' => null, 'month' => null];
-
-        // 詳細検索で任意の日付が指定されている
-        $this->assertSame($empty, $this->getPreviousMonthSummary($month, [
-            'begin_date' => $month . '-01',
-            'end_date' => $month . '-10',
-        ]));
-
-        // 未来の月
-        $next_month = date('Y-m', strtotime(date('Y-m-01') . ' +1 month'));
-        $this->assertSame($empty, $this->getPreviousMonthSummary($next_month));
 
         // 年月の形式ではない (「すべて」を選んだ場合)
         $this->assertSame($empty, $this->getPreviousMonthSummary('all'));
+
+        // 日付範囲の片側だけ
+        $this->assertSame($empty, $this->getRangeSummary('2025-03-01', null));
+        $this->assertSame($empty, $this->getRangeSummary(null, '2025-03-07'));
+
+        // 開始日が終了日より後
+        $this->assertSame($empty, $this->getRangeSummary('2025-03-07', '2025-03-01'));
+
+        // 1 か月より長い。1 か月ずらすと 2025-02-15〜2025-03-20 になり、
+        // 元の範囲と 3/15〜3/20 が重なって同じ収支を 2 つの欄に数える。
+        $this->assertSame($empty, $this->getRangeSummary('2025-03-15', '2025-04-20'));
+        // ちょうど 1 か月の範囲は重ならないので比べる。
+        $this->assertNotSame($empty, $this->getRangeSummary('2025-03-15', '2025-04-14'));
+    }
+
+    /**
+     * 未来の月も比べる。並べるのは見ている月より前の月なので、決められない
+     * 理由はない。先の日付で入れた予定の収支を前の月と見比べられる。
+     */
+    public function testPreviousMonthSummaryComparesFutureMonth()
+    {
+        $next_month = $this->monthBefore(-1);
+        $group = ActivityCategoryItemTableSeeder::TYPE_VARIABLE_EXPENSE_CREDIT_DISABLE;
+
+        $this->createActivity($group, $this->monthBefore(1) . '-05', -700);
+
+        $result = $this->getPreviousMonthSummary($next_month, [], 2);
+
+        $this->assertSame($this->monthBefore(1), $result['month']);
+        $this->assertSame(-700, $result['groups'][$group]);
+    }
+
+    /**
+     * 日付範囲は、その範囲を月単位でずらした期間と比べる。12/1〜12/7 なら
+     * 11/1〜11/7。日数でずらすと、月の決まった日に起きる収支 (給与日など)
+     * が欄ごとに違う位置へ来る。範囲の外の収支は混ぜない。
+     */
+    public function testRangeSummaryShiftsTheRangeByMonths()
+    {
+        $group = ActivityCategoryItemTableSeeder::TYPE_VARIABLE_EXPENSE_CREDIT_DISABLE;
+
+        $this->createActivity($group, '2025-01-01', -100);
+        $this->createActivity($group, '2025-01-07', -200);
+        // 範囲の外。
+        $this->createActivity($group, '2025-01-08', -9999);
+        $this->createActivity($group, '2024-12-31', -9999);
+
+        $result = $this->getRangeSummary('2025-03-01', '2025-03-07', 2);
+
+        $this->assertSame([
+            'begin_date' => '2025-03-01',
+            'end_date' => '2025-03-07',
+            'previous_begin_date' => '2025-01-01',
+            'previous_end_date' => '2025-01-07'
+        ], $result['period']);
+        $this->assertSame(-300, $result['groups'][$group]);
+
+        // 見出しは期間から作るので、月も今日で切った日も返さない。
+        $this->assertNull($result['month']);
+        $this->assertNull($result['cut_day']);
+    }
+
+    /**
+     * 末日で終わる範囲は、ずらした先でも末日で終える。11/1〜11/30 を
+     * 10/1〜10/30 にすると 31 日の収支が抜ける。同じ日がない月では末日に
+     * 寄せる (3/30 に対する 2/28)。年をまたいでもずれない。
+     */
+    public function testRangeSummaryKeepsMonthEnds()
+    {
+        $this->assertSame(
+            ['2025-10-01', '2025-10-31'],
+            $this->previousRange('2025-11-01', '2025-11-30', 1)
+        );
+        $this->assertSame(
+            ['2025-01-01', '2025-01-31'],
+            $this->previousRange('2025-02-01', '2025-02-28', 1)
+        );
+        $this->assertSame(
+            ['2025-02-28', '2025-02-28'],
+            $this->previousRange('2025-03-30', '2025-03-30', 1)
+        );
+        $this->assertSame(
+            ['2024-10-25', '2024-11-05'],
+            $this->previousRange('2025-01-25', '2025-02-05', 3)
+        );
+        // 詳細検索は 0 なしの日付も通す。比べる前に形を揃えている。
+        $this->assertSame(
+            ['2025-02-01', '2025-02-07'],
+            $this->previousRange('2025/3/1', '2025/3/7', 1)
+        );
     }
 
     /**
@@ -720,6 +799,29 @@ class ActivityServiceTest extends TestCase {
      * @param array $fields 詳細検索の指定
      * @return array
      */
+    /**
+     * @param string|null $begin_date
+     * @param string|null $end_date
+     * @param int $months_ago
+     * @return array
+     */
+    private function getRangeSummary($begin_date, $end_date, $months_ago = 1)
+    {
+        $condition = new MonthlySummaryCondition(['begin_date' => $begin_date, 'end_date' => $end_date]);
+
+        return $this->activity->getPreviousMonthSummary($this->getUser()->id, $condition, $months_ago);
+    }
+
+    /**
+     * @return array [previous_begin_date, previous_end_date]
+     */
+    private function previousRange($begin_date, $end_date, $months_ago)
+    {
+        $period = $this->getRangeSummary($begin_date, $end_date, $months_ago)['period'];
+
+        return [$period['previous_begin_date'], $period['previous_end_date']];
+    }
+
     private function getPreviousMonthSummary($date_month, array $fields = [], $months_ago = 1)
     {
         $condition = new MonthlySummaryCondition(['date_month' => $date_month] + $fields);

@@ -94,18 +94,24 @@ class MonthlyController extends \App\Http\Controllers\Controller {
         $data = [];
         $data['summary'] = $this->activity->getMonthlySummary(Auth::id(), $condition);
         // 見ている月の左に、古い月から順に 3 か月分並べる (見ている月と合わせて
-        // 4 か月)。日付範囲などで比べる月を決められないときは、どの月も空で
-        // 返る (getPreviousMonthSummary) ので、列ごと出さないよう空にする。
+        // 4 か月)。日付範囲のときは、その範囲を 1〜3 か月ずらした期間。
+        // 比べる期間を決められないとき (「未指定」や 1 か月より長い範囲) は
+        // どれも空で返る (getPreviousMonthSummary) ので、列ごと出さないよう空にする。
         $comparisons = array_map(
             fn($months_ago) => $this->activity->getPreviousMonthSummary(Auth::id(), $condition, $months_ago),
             [3, 2, 1]
         );
-        $data['comparisons'] = $comparisons[0]['month'] !== null ? $comparisons : [];
+        $data['comparisons'] = sizeof($comparisons[0]['period']) ? $comparisons : [];
         // 見ている月の欄に添える、前月からの増減の印。比べるのは直前の月だけ。
         $data['changes'] = $this->activity->getMonthOverMonthChanges($data['summary'], end($comparisons));
-        // 見ている月の見出し。日付範囲や「未指定」は 1 つの月を指さないので null。
+        // 見ている欄の見出しに出す月か期間。日付範囲は月を指さないので
+        // current_month は null にし、両端の揃った範囲なら current_range に渡す。
         $data['current_month'] = !$condition->hasDateRange() && preg_match('/\A\d{4}-\d{2}\z/', (string) $condition->date_month)
             ? $condition->date_month
+            : null;
+        $date_range = $condition->getDateRange();
+        $data['current_range'] = $condition->hasDateRange() && $date_range->begin_date !== null && $date_range->end_date !== null
+            ? $date_range
             : null;
         $data['base_link'] = '/summary/daily?' . $condition->buildQueryString();
 

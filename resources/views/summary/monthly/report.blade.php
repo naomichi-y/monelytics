@@ -18,8 +18,11 @@
      読みにくい。合算した額は以前の「小項目合計」と同じ値なので、その列を
      見ている月の列として残してある。
 
-     日付範囲や「未指定」で絞っている間は、比べる月を決められない
-     (getPreviousMonthSummary が空を返す)。見出しに月を書けない空の列を
+     日付範囲で絞っている間は、その範囲を月単位でずらした期間を並べ、
+     見出しには期間を書く (12/1〜12/7 の左に 9/1〜9/7、10/1〜10/7、11/1〜11/7)。
+
+     「未指定」や 1 か月より長い範囲では比べる期間を決められない
+     (getPreviousMonthSummary が空を返す)。見出しを書けない空の列を
      残さず、比べる 3 列ごと出さない (@see MonthlyController::report)。 --}}
 <?php $amount_columns = sizeof($comparisons) + 1; ?>
 @if ($summary['cost_size'][App\Models\ActivityCategory::COST_TYPE_VARIABLE] || $summary['cost_size'][App\Models\ActivityCategory::COST_TYPE_CONSTANT])
@@ -41,13 +44,13 @@
                          月別集計と数字が合わず、間違っているように見える。 --}}
                     @foreach ($comparisons as $comparison)
                         <th class="text-center">
-                            {{Html::monthLabel($comparison['month'])}}
+                            {{Html::monthLabel($comparison['month']) ?? Html::shortDateRange($comparison['period']['previous_begin_date'], $comparison['period']['previous_end_date'])}}
                             @if ($comparison['cut_day'])
                                 <span class="note d-block">{{$comparison['cut_day']}}日まで</span>
                             @endif
                         </th>
                     @endforeach
-                    <th class="text-center">{{Html::monthLabel($current_month) ?? '期間合計'}}</th>
+                    <th class="text-center">{{Html::monthLabel($current_month) ?? ($current_range ? Html::shortDateRange($current_range->begin_date, $current_range->end_date) : '期間合計')}}</th>
                 </tr>
             </thead>
             <tbody>
