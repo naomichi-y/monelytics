@@ -93,7 +93,18 @@ class MonthlyController extends \App\Http\Controllers\Controller {
 
         $data = [];
         $data['summary'] = $this->activity->getMonthlySummary(Auth::id(), $condition);
-        $data['previous'] = $this->activity->getPreviousMonthSummary(Auth::id(), $condition);
+        // 見ている月の左に、古い月から順に 3 か月分並べる (見ている月と合わせて
+        // 4 か月)。日付範囲などで比べる月を決められないときは、どの月も空で
+        // 返る (getPreviousMonthSummary) ので、列ごと出さないよう空にする。
+        $comparisons = array_map(
+            fn($months_ago) => $this->activity->getPreviousMonthSummary(Auth::id(), $condition, $months_ago),
+            [3, 2, 1]
+        );
+        $data['comparisons'] = $comparisons[0]['month'] !== null ? $comparisons : [];
+        // 見ている月の見出し。日付範囲や「未指定」は 1 つの月を指さないので null。
+        $data['current_month'] = !$condition->hasDateRange() && preg_match('/\A\d{4}-\d{2}\z/', (string) $condition->date_month)
+            ? $condition->date_month
+            : null;
         $data['base_link'] = '/summary/daily?' . $condition->buildQueryString();
 
         return View::make('summary/monthly/report', $data);

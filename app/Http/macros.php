@@ -294,6 +294,29 @@ Html::macro('assetVersion', function($path) {
 });
 
 /**
+ * 月別集計の見出しに出す月。当月は「今月」、それ以外は「10月」のように月だけ。
+ *
+ * 「前月」「前々月」とは書かない。前々月は読んで一瞬どの月か迷い、日付で
+ * 範囲を選べる画面でもあるため、相対の呼び名は見ている月が何月かを頭で
+ * 引き算させる。年は書かない。並ぶのは帯のセレクトで選んだ月とその直前の
+ * 3 か月なので、年は帯から読める。
+ *
+ * @param string|null $date_month 'Y-m' 形式。null や形式外は null を返す
+ * @return string|null
+ */
+Html::macro('monthLabel', function($date_month) {
+    if (!is_string($date_month) || !preg_match('/\A\d{4}-(\d{2})\z/', $date_month, $matches)) {
+        return null;
+    }
+
+    if ($date_month === date('Y-m')) {
+        return '今月';
+    }
+
+    return (int) $matches[1] . '月';
+});
+
+/**
  * 金額に単位を添える。
  *
  * 単位はどの欄にも付ける。見出しが「金額」と言っていても、数字だけを抜き出して

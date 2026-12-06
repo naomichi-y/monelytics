@@ -609,6 +609,10 @@ class ActivityService
             // acg -> ac の経路で関数従属するため、追加しても group は分割されない。
             ->groupBy('ac.cost_type')
             ->groupBy('acg.id')
+            // 画面は現金とクレジットを分けて出さなくなったが、ここは外さない。
+            // 収入と支出の振り分けは行ごとの符号で決まるため、まとめると
+            // 同じ小項目の現金とクレジットが相殺されてから振り分けられ、
+            // 収入合計・支出合計が以前と変わる。
             ->groupBy('a.credit_flag')
             ->groupBy('ac.id')
             ->groupBy('ac.category_name')
@@ -635,13 +639,9 @@ class ActivityService
             Models\ActivityCategory::COST_TYPE_CONSTANT => []
         ];
         $income_summary = [
-            'cash_amount' => 0,
-            'credit_amount' => 0,
             'income_amount' => 0
         ];
         $expense_summary = [
-            'cash_amount' => 0,
-            'credit_amount' => 0,
             'expense_amount' => 0
         ];
         $cost_size = [
@@ -661,25 +661,9 @@ class ActivityService
 
                 $data['item_name'] = $value->item_name;
 
-                if (!isset($data['cash_amount'])) {
-                    $data['cash_amount'] = 0;
-                }
-
-                if (!isset($data['credit_amount'])) {
-                    $data['credit_amount'] = 0;
-                }
-
                 if (!isset($data['group_amount'])) {
                     $data['group_amount'] = 0;
                 }
-            }
-
-            // 現金収支の計算
-            if ($value->credit_flag == Models\Activity::CREDIT_FLAG_UNUSE) {
-                $data['cash_amount'] += $value->amount;
-
-            } else {
-                $data['credit_amount'] += $value->amount;
             }
 
             // 小項目ごとの合計加算
@@ -687,22 +671,10 @@ class ActivityService
 
             // 全小項目の収入加算
             if ($value->amount > 0) {
-                if ($value->credit_flag == Models\Activity::CREDIT_FLAG_UNUSE) {
-                    $income_summary['cash_amount'] += $value->amount;
-                } else {
-                    $income_summary['credit_amount'] += $value->amount;
-                }
-
                 $income_summary['income_amount'] += $value->amount;
 
             // 全小項目の支出加算
             } else {
-                if ($value->credit_flag == Models\Activity::CREDIT_FLAG_UNUSE) {
-                    $expense_summary['cash_amount'] += $value->amount;
-                } else {
-                    $expense_summary['credit_amount'] += $value->amount;
-                }
-
                 $expense_summary['expense_amount'] += $value->amount;
             }
         }
@@ -809,7 +781,8 @@ class ActivityService
     }
 
     /**
-     * 月別集計の横に並べる、前月の小項目合計と収入・支出・合計を返す。
+     * 月別集計の横に並べる、前月 (または $months_ago か月前) の小項目合計と
+     * 収入・支出・合計を返す。
      *
      * 以前は増減率を返していた。元が小さい小項目は率が跳ね上がり (100 円から
      * 300 円で +200%)、額の大きい小項目より目立つ。合計のほうは逆に 1% 未満の
@@ -822,7 +795,8 @@ class ActivityService
      * 食い違う余地ができる。
      *
      * 当月を見ているときは、前月も今日と同じ日で切る。月末まで経っていない
-     * 額を前月の丸ごとと並べると、必ず前月のほうが多く見えるため。
+     * 額を前月の丸ごとと並べると、必ず前月のほうが多く見えるため。それより
+     * 前の月も同じ日で切る。並べた欄の日数を揃えないと、横に見比べられない。
      *
      * 次の場合は前月を決められないので空で返す。
      *  - 詳細検索で任意の日付が指定されている
@@ -830,17 +804,19 @@ class ActivityService
      *
      * @param int $user_id
      * @param Condition\MonthlySummaryCondition $condition
+     * @param int $months_ago 見ている月から何か月前と比べるか。1 で前月
      * @return array ['groups' => [小項目 ID => 金額], 'totals' => [income|expense|total => 金額],
      *                'period' => [begin_date|end_date|previous_begin_date|previous_end_date],
-     *                'cut_day' => 前月を末日より前で切った日 (丸ごとなら null)]
+     *                'cut_day' => 前月を末日より前で切った日 (丸ごとなら null),
+     *                'month' => 比べた月 ('Y-m'。空のときは null)]
      *               金額は集計表の小項目合計・収入合計・支出合計・合計と同じ値の
      *               取り方。period は今月側と前月側の期間。呼び出し側で日付を
      *               組み直すと、ここでの月末の丸め方 (3/31 に対する 2/28) と
-     *               ずれるため返す。
+     *               ずれるため返す。month は見出しに出す月で、同じ理由で返す。
      */
-    public function getPreviousMonthSummary($user_id, Condition\MonthlySummaryCondition $condition)
+    public function getPreviousMonthSummary($user_id, Condition\MonthlySummaryCondition $condition, $months_ago = 1)
     {
-        $empty = ['groups' => [], 'totals' => [], 'period' => [], 'cut_day' => null];
+        $empty = ['groups' => [], 'totals' => [], 'period' => [], 'cut_day' => null, 'month' => null];
 
         if (strlen((string) $condition->begin_date) || strlen((string) $condition->end_date)) {
             return $empty;
@@ -856,7 +832,7 @@ class ActivityService
             return $empty;
         }
 
-        $period = $this->buildComparisonPeriod($date_month);
+        $period = $this->buildComparisonPeriod($date_month, null, $months_ago);
 
         // 前月を末日より前で切ったときは、その日を返す。画面の見出しに出さないと、
         // 前月の月別集計と数字が合わずに間違って見える。3/31 に対する 2/28 の
@@ -890,7 +866,8 @@ class ActivityService
                 'total' => $summary['total_amount'],
             ],
             'period' => $period,
-            'cut_day' => $cut_day
+            'cut_day' => $cut_day,
+            'month' => substr($period['previous_begin_date'], 0, 7)
         ];
     }
 
@@ -904,12 +881,14 @@ class ActivityService
      * @param string $date_month 'YYYY-MM' 形式で、当月かそれ以前であること
      * @param int|null $day 当月をこの日で区切る。省略すると今日。当月の日の
      *                      範囲 (1 から末日) にあること。過ぎた月には効かない
+     * @param int $months_ago 比べる相手を何か月前に取るか。previous_* はこの月を指す
      * @return array [begin_date|end_date|previous_begin_date|previous_end_date]
      */
-    private function buildComparisonPeriod($date_month, $day = null)
+    private function buildComparisonPeriod($date_month, $day = null, $months_ago = 1)
     {
         $begin_date = $date_month . '-01';
-        $previous_begin_date = date('Y-m-01', strtotime($begin_date . ' -1 month'));
+        // 月初から引くので、31 日のような月末で月が飛ぶことはない。
+        $previous_begin_date = date('Y-m-01', strtotime($begin_date . ' -' . (int) $months_ago . ' month'));
 
         if ($date_month === date('Y-m')) {
             $day = $day ?? (int) date('j');

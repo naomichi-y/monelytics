@@ -204,7 +204,7 @@ test.describe('集計', () => {
 
     // 届いたら消える。確保した高さも外す。
     await expect(loading).toBeHidden();
-    await expect(tabs).toContainText('小項目合計');
+    await expect(tabs).toContainText('大項目');
   });
 
   /**
@@ -417,13 +417,14 @@ test.describe('集計', () => {
 
     await page.goto(`/summary/monthly?date_month=${month}`);
 
+    // 見ている月の列は右端。左の 2 列は前々月・前月で、実日付の範囲で飛ぶ。
     const foodRow = reportTable(page).getByRole('row').filter({ hasText: '食料品' });
-    await foodRow.getByRole('link').first().click();
+    await foodRow.getByRole('link').last().click();
 
     await expect(page).toHaveURL(/\/summary\/daily\?/);
 
-    // 小項目とクレジット区分が URL に乗っていること。ここが壊れると、
-    // 絞り込んだはずの一覧に関係のない行が出る。
+    // 小項目が URL に乗っていること。ここが壊れると、絞り込んだはずの
+    // 一覧に関係のない行が出る。
     const url = new URL(page.url());
     expect(url.searchParams.get('date_month')).toBe(month);
     expect(url.searchParams.getAll('activity_category_item_id[]').length).toBeGreaterThan(0);
@@ -944,7 +945,8 @@ test.describe('集計', () => {
 
     const table = reportTable(page);
     // 見出しは固定ヘッダが複製した表の側にある (reportTable は本体を指す)。
-    const heading = page.locator('#tab-container th').filter({ hasText: '前月' }).first();
+    // 「前月」ではなく月の名前で出る。
+    const heading = page.locator('#tab-container th').filter({ hasText: `${previousBegin.getMonth() + 1}月` }).first();
 
     if (cutDay < previousLastDay) {
       await expect(heading).toContainText(`${cutDay}日まで`);
@@ -953,6 +955,7 @@ test.describe('集計', () => {
     }
 
     // シードの前月の食料品は 1 日の 2,000 円だけ。どの日に走らせても切った範囲に入る。
+    // 金額の列は 3 か月前・前々月・前月・今月の順。
     const cell = table.getByRole('row').filter({ hasText: '食料品' }).locator('td').nth(2);
     await expect(cell).toHaveText('-2,000 円');
     await expect(table).not.toContainText('%');
@@ -964,6 +967,81 @@ test.describe('集計', () => {
     await expect(page).toHaveURL(new RegExp(`begin_date=${previousBegin.getFullYear()}-${previousMonth}-01`));
     await expect(page.getByRole('cell', { name: '前月の食料品', exact: true })).toHaveCount(1);
     await expect(page.getByRole('cell', { name: '当月の食料品', exact: true })).toHaveCount(0);
+  });
+
+  /**
+   * 金額の列は古い月から 3 か月前・前々月・前月・今月の 4 か月分が並び、
+   * 見出しは月の名前で出る。
+   * 「前々月」は読んで一瞬どの月か迷うため使わない。見ている月は現金と
+   * クレジットに分けない。
+   *
+   * 前々月の額も他の欄と同じく、その月の期間で絞った日別集計へ飛べる。
+   */
+  test('集計表に 4 か月分が月の名前で並ぶ', async ({ page }) => {
+    const today = new Date();
+    const monthOf = (offset) => new Date(today.getFullYear(), today.getMonth() + offset, 1);
+    const twoBefore = monthOf(-2);
+
+    await page.goto(`/summary/monthly?date_month=${formatMonth(today)}`);
+
+    const table = reportTable(page);
+    await expect(table.getByRole('row').filter({ hasText: '食料品' })).toBeVisible();
+
+    // 見出しの行は固定ヘッダが複製した表の側にある。日の注記は外して比べる。
+    const headings = await page.locator('#tab-container thead').first().locator('th')
+      .evaluateAll((cells) => cells.map((cell) => cell.firstChild.textContent.trim()));
+    expect(headings).toEqual([
+      '収支タイプ', '大項目', '小項目',
+      `${monthOf(-3).getMonth() + 1}月`, `${twoBefore.getMonth() + 1}月`, `${monthOf(-1).getMonth() + 1}月`, '今月',
+    ]);
+    await expect(page.locator('#tab-container')).not.toContainText('現金収支額');
+    await expect(page.locator('#tab-container')).not.toContainText('クレジット収支額');
+
+    // シードの前々月の食料品は 1 日の 1,500 円だけ。3 か月前には記録がない。
+    const foodCells = table.getByRole('row').filter({ hasText: '食料品' }).locator('td');
+    await expect(foodCells).toHaveCount(4);
+    await expect(foodCells.nth(0)).toHaveText('0 円');
+    await expect(foodCells.nth(1)).toHaveText('-1,500 円');
+
+    // 合計の行も同じ 4 列で閉じる。
+    await expect(table.locator('tfoot tr').last().locator('td')).toHaveCount(4);
+
+    await foodCells.nth(1).getByRole('link').click();
+
+    await expect(page).toHaveURL(new RegExp(`begin_date=${formatMonth(twoBefore)}-01`));
+    await expect(page.getByRole('cell', { name: '前々月の食料品', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('cell', { name: '前月の食料品', exact: true })).toHaveCount(0);
+  });
+
+  /**
+   * 4 つの金額の列は同じ幅で、7 桁の額がどれにも収まる。狭い md 幅で測る。
+   */
+  test('金額の 4 列が同じ幅で、md の幅でも 7 桁が収まる', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto(`/summary/monthly?date_month=${formatMonth(new Date())}`);
+
+    const cells = reportTable(page).getByRole('row').filter({ hasText: '食料品' }).locator('td');
+    await expect(cells.nth(3)).toContainText('円');
+
+    const widths = await cells.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().width));
+    // 幅は列の指定どおりにはならず、表の自動レイアウトが中身の長さで
+    // 少し配り直す。シードでは 3 か月前の欄が「0 円」と短く、他より 1.6px
+    // 狭く出る。見た目に揃って見える 2px までを許す。
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(2);
+
+    for (const index of [0, 1, 2, 3]) {
+      const fits = await cells.nth(index).evaluate((node) => {
+        const money = node.querySelector('.money');
+        money.replaceChildren('-1,234,567 ', money.querySelector('.unit'));
+
+        const style = getComputedStyle(node);
+        const content = node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+
+        return { money: money.getBoundingClientRect().width, content };
+      });
+
+      expect(fits.money).toBeLessThanOrEqual(fits.content);
+    }
   });
 
   /**

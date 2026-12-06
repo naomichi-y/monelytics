@@ -171,6 +171,61 @@ class ActivityServiceTest extends TestCase {
     }
 
     /**
+     * 前々月の欄も、前々月そのものの月別集計と同じ数字を出す。前月や見ている
+     * 月は混ぜない。見出しに出す月も返す。
+     */
+    public function testMonthBeforePreviousSummaryUsesThatWholeMonth()
+    {
+        $month = $this->monthBefore(2);
+        $target_month = $this->monthBefore(4);
+        $group = ActivityCategoryItemTableSeeder::TYPE_VARIABLE_EXPENSE_CREDIT_DISABLE;
+
+        $this->createActivity($group, $target_month . '-01', -700);
+        $this->createActivity($group, $this->lastDayOf($target_month), -300);
+
+        // 見ている月、前月、前々月のさらに前は入らない。
+        $this->createActivity($group, $month . '-05', -9999);
+        $this->createActivity($group, $this->monthBefore(3) . '-05', -9999);
+        $this->createActivity($group, $this->lastDayOf($this->monthBefore(5)), -9999);
+
+        $result = $this->getPreviousMonthSummary($month, [], 2);
+
+        $this->assertSame(-1000, $result['groups'][$group]);
+        $this->assertSame($target_month, $result['month']);
+        $this->assertNull($result['cut_day']);
+        $this->assertSame([
+            'begin_date' => $month . '-01',
+            'end_date' => $this->lastDayOf($month),
+            'previous_begin_date' => $target_month . '-01',
+            'previous_end_date' => $this->lastDayOf($target_month)
+        ], $result['period']);
+
+        $report = $this->activity->getMonthlySummary(
+            $this->getUser()->id,
+            new MonthlySummaryCondition(['date_month' => $target_month])
+        );
+        $this->assertSame($report['total_amount'], $result['totals']['total']);
+    }
+
+    /**
+     * 当月を見ているときは、前々月も前月と同じく今日と同じ日で切る。並べた欄の
+     * 日数が揃っていないと横に見比べられない。前々月に同じ日がなければ末日。
+     */
+    public function testMonthBeforePreviousSummaryCutsCurrentMonthAtToday()
+    {
+        $result = $this->getPreviousMonthSummary(date('Y-m'), [], 2);
+
+        $target_begin_date = $this->monthBefore(2) . '-01';
+        $last_day = (int) date('t', strtotime($target_begin_date));
+        $day = min((int) date('j'), $last_day);
+
+        $this->assertSame($this->monthBefore(2), $result['month']);
+        $this->assertSame($target_begin_date, $result['period']['previous_begin_date']);
+        $this->assertSame($this->monthBefore(2) . '-' . sprintf('%02d', $day), $result['period']['previous_end_date']);
+        $this->assertSame($day < $last_day ? $day : null, $result['cut_day']);
+    }
+
+    /**
      * 過去の月は、比べた期間も月末まで。
      */
     public function testPreviousMonthSummaryReturnsWholePeriodForPastMonth()
@@ -432,7 +487,7 @@ class ActivityServiceTest extends TestCase {
     public function testPreviousMonthSummaryReturnsEmptyForUncomparableCondition()
     {
         $month = $this->monthBefore(2);
-        $empty = ['groups' => [], 'totals' => [], 'period' => [], 'cut_day' => null];
+        $empty = ['groups' => [], 'totals' => [], 'period' => [], 'cut_day' => null, 'month' => null];
 
         // 詳細検索で任意の日付が指定されている
         $this->assertSame($empty, $this->getPreviousMonthSummary($month, [
@@ -615,11 +670,11 @@ class ActivityServiceTest extends TestCase {
      * @param array $fields 詳細検索の指定
      * @return array
      */
-    private function getPreviousMonthSummary($date_month, array $fields = [])
+    private function getPreviousMonthSummary($date_month, array $fields = [], $months_ago = 1)
     {
         $condition = new MonthlySummaryCondition(['date_month' => $date_month] + $fields);
 
-        return $this->activity->getPreviousMonthSummary($this->getUser()->id, $condition);
+        return $this->activity->getPreviousMonthSummary($this->getUser()->id, $condition, $months_ago);
     }
 
     /**
