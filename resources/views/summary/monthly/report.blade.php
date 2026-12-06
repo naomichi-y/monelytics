@@ -25,12 +25,12 @@
 @if ($summary['cost_size'][App\Models\ActivityCategory::COST_TYPE_VARIABLE] || $summary['cost_size'][App\Models\ActivityCategory::COST_TYPE_CONSTANT])
     <div id="tab-container">
         <table class="table table-hover table-bordered table-highlight" id="table-selector">
-            {{-- 金額の 4 列は 7 桁 (-1,234,567 円) が md の幅でも収まる 15% ずつ。
-                 残りを名前の列で分ける。 --}}
+            {{-- 金額の 4 列は、今月の欄の増減の矢印と 7 桁 (-1,234,567 円) が
+                 md の幅でも並んで収まる 16% ずつ。残りを名前の列で分ける。 --}}
             <colgroup style="width: 10%"></colgroup>
-            <colgroup style="width: 12%"></colgroup>
-            <colgroup style="width: 18%"></colgroup>
-            <colgroup span="{{$amount_columns}}" style="width: 15%"></colgroup>
+            <colgroup style="width: 11%"></colgroup>
+            <colgroup style="width: 15%"></colgroup>
+            <colgroup span="{{$amount_columns}}" style="width: 16%"></colgroup>
             <thead>
                 <tr>
                     <th class="text-center">収支タイプ</th>
@@ -87,7 +87,9 @@
                                                 @endif
                                             </td>
                                         @endforeach
-                                        <td class="text-end">{!! Html::amountLink($activity_category_item_summary['group_amount'], fn($text) => Html::linkWithQueryString($base_link, ['activity_category_item_id[]' => $activity_category_item_id], $text)) !!}</td>
+                                        {{-- 前月からの増減の矢印は左端に寄せる。金額の後ろに置くと、
+                                             矢印のない行と数字の右端が揃わない。 --}}
+                                        <td class="text-end">{!! Html::changeIcon($changes[$activity_category_item_id] ?? null) !!}{!! Html::amountLink($activity_category_item_summary['group_amount'], fn($text) => Html::linkWithQueryString($base_link, ['activity_category_item_id[]' => $activity_category_item_id], $text)) !!}</td>
                                     </tr>
                                     <?php $j++; ?>
                                 @endforeach

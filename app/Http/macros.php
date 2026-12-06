@@ -366,6 +366,46 @@ Html::macro('withUnit', function($markup) {
 });
 
 /**
+ * 前月からの増減を矢印のアイコンで返す。月別集計の小項目に添える。
+ *
+ * 矢印の向きは額の大きさ。支出なら使った額、収入なら入った額が増えたら
+ * 上を向く。表の金額は支出が負なので、値の大小で向きを決めると支出だけ
+ * 逆さに読まれる。
+ *
+ * 色は家計にとっての良し悪しで分ける (支出が増えた・収入が減ったは赤、
+ * 逆は緑)。向きだけでは、支出の上向きが良いのか悪いのかを行ごとに
+ * 収支タイプを見て判断することになる。
+ *
+ * ▲▼ は使わない (@see comparisonAmount)。支出の行で「増えた」を ▲ で
+ * 出すと、負の数の印に読まれる。
+ *
+ * 色と向きだけに頼らず、差額を title に、増減を読み上げ用の文字にも
+ * 持たせる。同額なら何も出さない。
+ *
+ * @param array|null $change ActivityService::getMonthOverMonthChanges() の 1 件
+ * @return string マークアップ。{!! !!} で出す
+ */
+Html::macro('changeIcon', function($change) {
+    if (!$change || $change['difference'] == 0) {
+        return '';
+    }
+
+    $increased = $change['difference'] > 0;
+    $is_income = $change['balance_type'] == App\Models\ActivityCategory::BALANCE_TYPE_INCOME;
+    $tone = $increased === $is_income ? 'change-good' : 'change-bad';
+    $label = '前月より' . ($increased ? '増' : '減');
+    $title = '前月より ' . Html::comparisonAmount($change['difference']) . ' 円';
+
+    return sprintf(
+        '<span class="change %s" title="%s"><i class="bi %s" aria-hidden="true"></i><span class="visually-hidden">%s</span></span>',
+        $tone,
+        e($title),
+        $increased ? 'bi-arrow-up' : 'bi-arrow-down',
+        e($label)
+    );
+});
+
+/**
  * 前月比の増減額を、符号と桁区切りを付けて返す。
  *
  * 小項目ごとの比較は率ではなく額で出す。元が小さい小項目は率が跳ね上がり

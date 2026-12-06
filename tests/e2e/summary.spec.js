@@ -1014,7 +1014,58 @@ test.describe('集計', () => {
   });
 
   /**
+   * 今月の欄には前月からの増減を矢印で添える。向きは額の大きさ (支出なら
+   * 使った額)、色は家計にとっての良し悪し。同額なら出さない。
+   *
+   * シードの今月と前月: 食料品 3,000 円と 2,000 円 (増)、日用品 1,000 円と
+   * 0 円 (増)、家賃 0 円と 80,000 円 (減)、給与はどちらも 250,000 円 (同額)。
+   * 当月は前月も今日で切るが、前月の記録はどれも 1 日なので入る。
+   */
+  test('今月の欄に前月からの増減が矢印で出る', async ({ page }) => {
+    await page.goto(`/summary/monthly?date_month=${formatMonth(new Date())}`);
+
+    const table = reportTable(page);
+    const currentCell = (name) => table.getByRole('row').filter({ hasText: name }).locator('td').last();
+
+    await expect(currentCell('食料品')).toBeVisible();
+
+    // 今月の食料品は他のスペック (dashboard) が行を足すので、差額は決め打ち
+    // しない。足されるのは支出だけなので、増えた向きは変わらない。差額の
+    // 文言は誰も触らない日用品と家賃で見る。
+    const food = currentCell('食料品').locator('.change');
+    await expect(food).toHaveAttribute('title', /^前月より \+[0-9,]+ 円$/);
+    await expect(food.locator('.bi-arrow-up')).toHaveCount(1);
+    // 支出が増えたのは家計に悪い向き。赤で出る。
+    await expect(food).toHaveCSS('color', 'rgb(236, 87, 72)');
+    // 色と向きだけに頼らない。読み上げ用の文字を持つ。
+    await expect(food).toContainText('前月より増');
+
+    await expect(currentCell('日用品').locator('.change')).toHaveAttribute('title', '前月より +1,000 円');
+
+    // 支出が減ったのは良い向き。下向きの緑。今月が 0 円でも比べる。
+    const rent = currentCell('家賃').locator('.change');
+    await expect(rent).toHaveAttribute('title', '前月より -80,000 円');
+    await expect(rent.locator('.bi-arrow-down')).toHaveCount(1);
+    await expect(rent).toHaveCSS('color', 'rgb(60, 141, 80)');
+
+    await expect(currentCell('給与').locator('.change')).toHaveCount(0);
+
+    // 矢印は今月の欄だけ。
+    await expect(table.locator('td .change')).toHaveCount(3);
+    await expect(table).not.toContainText('▲');
+    await expect(table).not.toContainText('▼');
+
+    // 矢印があっても、金額の右端は他の行と揃う。
+    const rightEdges = await table.locator('tbody tr').evaluateAll((rows) => rows
+      .map((row) => row.querySelector('td:last-child .money'))
+      .filter(Boolean)
+      .map((money) => Math.round(money.getBoundingClientRect().right)));
+    expect(new Set(rightEdges).size).toBe(1);
+  });
+
+  /**
    * 4 つの金額の列は同じ幅で、7 桁の額がどれにも収まる。狭い md 幅で測る。
+   * 今月の欄は増減の矢印と並べて測る。
    */
   test('金額の 4 列が同じ幅で、md の幅でも 7 桁が収まる', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 900 });
@@ -1036,11 +1087,15 @@ test.describe('集計', () => {
 
         const style = getComputedStyle(node);
         const content = node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const icon = node.querySelector('.change');
+        const iconWidth = icon ? icon.getBoundingClientRect().width : 0;
 
-        return { money: money.getBoundingClientRect().width, content };
+        // 入りきらなければ金額が矢印の下へ落ち、高さが 1 行分を超える。
+        return { money: money.getBoundingClientRect().width, iconWidth, content, oneLine: money.getBoundingClientRect().top - node.getBoundingClientRect().top < 20 };
       });
 
-      expect(fits.money).toBeLessThanOrEqual(fits.content);
+      expect(fits.money + fits.iconWidth).toBeLessThanOrEqual(fits.content);
+      expect(fits.oneLine).toBe(true);
     }
   });
 

@@ -22,6 +22,43 @@ class MacrosTest extends TestCase {
     }
 
     /**
+     * 前月からの増減は矢印で出す。向きは額の大きさ、色は家計にとっての
+     * 良し悪し。支出が増えたら上向きの赤、収入が増えたら上向きの緑。
+     *
+     * ▲▼ は使わない。日本の会計表記では ▲ が負の数を指し、支出の行で
+     * 「増えた」が負の印に読まれる (@see testComparisonAmountShowsDirection)。
+     */
+    public function testChangeIcon()
+    {
+        $expense = \App\Models\ActivityCategory::BALANCE_TYPE_EXPENSE;
+        $income = \App\Models\ActivityCategory::BALANCE_TYPE_INCOME;
+
+        $markup = Html::changeIcon(['difference' => 1600, 'balance_type' => $expense]);
+        $this->assertStringContainsString('bi-arrow-up', $markup);
+        $this->assertStringContainsString('change-bad', $markup);
+        $this->assertStringContainsString('title="前月より +1,600 円"', $markup);
+        $this->assertStringContainsString('前月より増', $markup);
+
+        $markup = Html::changeIcon(['difference' => -900, 'balance_type' => $expense]);
+        $this->assertStringContainsString('bi-arrow-down', $markup);
+        $this->assertStringContainsString('change-good', $markup);
+        $this->assertStringContainsString('title="前月より -900 円"', $markup);
+
+        $this->assertStringContainsString('change-good', Html::changeIcon(['difference' => 1, 'balance_type' => $income]));
+        $this->assertStringContainsString('change-bad', Html::changeIcon(['difference' => -1, 'balance_type' => $income]));
+
+        // 同額と、比べる相手がないときは何も出さない。
+        $this->assertSame('', Html::changeIcon(['difference' => 0, 'balance_type' => $expense]));
+        $this->assertSame('', Html::changeIcon(null));
+
+        foreach ([1600, -900] as $difference) {
+            $markup = Html::changeIcon(['difference' => $difference, 'balance_type' => $expense]);
+            $this->assertStringNotContainsString('▲', $markup);
+            $this->assertStringNotContainsString('▼', $markup);
+        }
+    }
+
+    /**
      * 区切りの '&' は Html::link が一度だけ逃がす。'&amp;' を渡して二重に
      * なると、2 つ目以降のパラメータ名が amp;xxx になって読み捨てられる。
      */

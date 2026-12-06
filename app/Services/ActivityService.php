@@ -580,7 +580,7 @@ class ActivityService
         $date_range = $condition->getDateRange();
 
         $builder = DB::table('activities AS a')
-            ->select(DB::raw('ac.cost_type, ac.id AS activity_category_id, ac.category_name, acg.id, acg.item_name, a.credit_flag, IFNULL(SUM(a.amount), 0) AS amount'))
+            ->select(DB::raw('ac.cost_type, ac.id AS activity_category_id, ac.category_name, ac.balance_type, acg.id, acg.item_name, a.credit_flag, IFNULL(SUM(a.amount), 0) AS amount'))
             ->rightJoin('activity_category_items AS acg', function($join) use($user_id, $date_range)
             {
                 // @see Activity::getConstantCosts()
@@ -616,6 +616,7 @@ class ActivityService
             ->groupBy('a.credit_flag')
             ->groupBy('ac.id')
             ->groupBy('ac.category_name')
+            ->groupBy('ac.balance_type')
             ->groupBy('ac.sort_order')
             ->groupBy('acg.item_name')
             ->groupBy('acg.sort_order')
@@ -660,6 +661,9 @@ class ActivityService
                 }
 
                 $data['item_name'] = $value->item_name;
+                // 前月との増減で、増えたのが良いことか悪いことかを決めるのに使う
+                // (@see getMonthOverMonthChanges)。
+                $data['balance_type'] = (int) $value->balance_type;
 
                 if (!isset($data['group_amount'])) {
                     $data['group_amount'] = 0;
@@ -869,6 +873,52 @@ class ActivityService
             'cut_day' => $cut_day,
             'month' => substr($period['previous_begin_date'], 0, 7)
         ];
+    }
+
+    /**
+     * 小項目ごとに、見ている月の額が前月から増えたか減ったかを返す。
+     *
+     * 差は額の大きさで取る。支出は DB 上負なので、値をそのまま引くと
+     * 「使った額が増えた」が負になり、収入と向きが逆になる。どちらも
+     * 「額が増えた」を正に揃え、画面は上向きの矢印 1 つで表せるようにする。
+     * 符号の向きはダッシュボード (getVariableExpenseComparison の
+     * difference) と同じ。
+     *
+     * 増えたことが家計にとって良いかどうかは収入と支出で逆になるので、
+     * 大項目の収支の種類も添える。
+     *
+     * @param array $summary getMonthlySummary() の戻り値 (見ている月)
+     * @param array $previous getPreviousMonthSummary() の戻り値 (前月)。空なら比べない
+     * @return array [小項目 ID => ['difference' => 額の差 (正なら増えた),
+     *                             'balance_type' => ActivityCategory::BALANCE_TYPE_*]]
+     */
+    public function getMonthOverMonthChanges(array $summary, array $previous)
+    {
+        $changes = [];
+
+        if (!sizeof($previous['groups'] ?? [])) {
+            return $changes;
+        }
+
+        foreach ($summary['category_summary'] as $cost_summary) {
+            foreach ($cost_summary as $activity_category_summary) {
+                foreach ($activity_category_summary['data'] as $activity_category_item_id => $item_summary) {
+                    // 前月の側にない小項目 (前月を集計した後に作ったもの) は比べる
+                    // 相手がないので出さない。0 円として扱うと、作っただけで
+                    // 「増えた」と出る。
+                    if (!isset($previous['groups'][$activity_category_item_id])) {
+                        continue;
+                    }
+
+                    $changes[$activity_category_item_id] = [
+                        'difference' => abs($item_summary['group_amount']) - abs($previous['groups'][$activity_category_item_id]),
+                        'balance_type' => $item_summary['balance_type'],
+                    ];
+                }
+            }
+        }
+
+        return $changes;
     }
 
     /**
