@@ -364,10 +364,24 @@ class ActivityService
     }
 
     /**
-     * 固定収支が発生している年月のリストを取得する。
+     * 固定収支の入力画面で選べる年月のリストを取得する。
+     *
+     * 最も古い記録の月から翌月までを、途切れなく新しい順に返す。記録が翌月
+     * より先にあれば、そこまで延ばす。
+     *
+     * 記録のある月だけに絞らない (@see getMonthList)。ここは入力する画面
+     * なので、まだ記録のない月こそ開けなければならない。以前は最も新しい
+     * 記録の月で打ち切ってから翌月だけを足していたため、入力を 1 か月でも
+     * 空けると当月が選択肢から消え、セレクトは翌月を指したまま当月の行が
+     * 出ていた。前月・翌月のボタン (@see getAdjacentMonths) もこの並びの
+     * 中を動くので、抜けた月へは進めなくなる。
+     *
+     * 並びは常に降順。getAdjacentMonths は降順を前提に最も近い月を拾う。
+     * 以前は翌月を無条件に先頭へ足しており、それより先の記録があると翌月
+     * だけが順を外れていた。
      *
      * @param int $user_id
-     * @return array
+     * @return array ['Y-m' => 'Y/m']
      */
     public function getConstantCostMonthlyList($user_id)
     {
@@ -380,37 +394,21 @@ class ActivityService
         $min_date = $builder->min('activity_date');
         $max_date = $builder->max('activity_date');
 
-        $array = [];
+        // 月初を基準に動かす。31 日に 1 か月を足すと翌々月へ繰り上がり、
+        // 1/31 には 2 月が選択肢から抜けていた。
+        $begin = new DateTime(date('Y-m-01'));
+        $end = new DateTime(date('Y-m-01') . ' +1 month');
 
-        if ($min_date === null) {
-            $array[date('Y-m')] = date('Y/m');
-
-        } else {
-            $current_date = new DateTime();
-            $min_datetime = new DateTime($min_date);
-            $min_date = sprintf('%s/01', $min_datetime->format('Y/m'));
-
-            if ($min_datetime->getTimestamp() > $current_date->getTimestamp()) {
-                $min_date = $current_date->format('Y/m/01');
-            }
-
-            $min_datetime = new DateTime($min_date);
-            $max_datetime = new DateTime($max_date);
-
-            while ($max_datetime >= $min_datetime) {
-                $array[$min_datetime->format('Y-m')] = $min_datetime->format('Y/m');
-                $min_datetime->add(new DateInterval('P1M'));
-            }
-
-            arsort($array);
+        if ($min_date !== null) {
+            $begin = min($begin, new DateTime(date('Y-m-01', strtotime($min_date))));
+            $end = max($end, new DateTime(date('Y-m-01', strtotime($max_date))));
         }
 
-        // 翌月分の要素を追加
-        $next_date = new DateTime();
-        $next_date->add(new DateInterval('P1M'));
+        $array = [];
 
-        $first_array = [$next_date->format('Y-m') => $next_date->format('Y/m')];
-        $array = $first_array + $array;
+        for ($month = $end; $month >= $begin; $month = (clone $month)->modify('-1 month')) {
+            $array[$month->format('Y-m')] = $month->format('Y/m');
+        }
 
         return $array;
     }
