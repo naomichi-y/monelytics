@@ -455,6 +455,26 @@ td a {
   margin-bottom: 0;
 }
 
+/* 月別集計の表の下に 1 行だけ置く、今日で切った日の注記。
+
+   表は fixTableHeader が画面の高さに合わせたスクロール枠に入れる。行が
+   多いと枠の下端で表が切れ、そのすぐ下に注記が来る。4px では表の続きに
+   読めて見づらかったので、本文 1 行分ほど (12px) 空ける。
+
+   右端は表に揃える。表は fixTableHeader が widthAdjust (4px) だけ枠より
+   狭く描くため、枠いっぱいに右寄せすると文字が表の右端から 4px はみ出す。
+
+   .ui-tabs を前に付けるのは、上の .ui-tabs p { margin: 0 } に勝つため。
+   クラスだけでは要素名の分だけ負け、空けたはずの 12px が 0 になっていた。 */
+.ui-tabs .cut-day-note {
+  /* .note の 0.8em (約 10px) では小さすぎて読めなかった。1em でタブの
+     中の本文、つまり表の文字 (12.6px) と同じ大きさになる。 */
+  font-size: 1em;
+  margin-top: 12px;
+  padding-right: 4px;
+  text-align: right;
+}
+
 /* ボタンの文字も同じだけ下げる。padding の合計は変えないので高さは同じ。 */
 .btn {
   padding-top: calc(var(--bs-btn-padding-y) + var(--text-optical-shift));

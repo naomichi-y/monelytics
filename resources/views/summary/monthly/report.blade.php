@@ -24,7 +24,24 @@
      「未指定」や 1 か月より長い範囲では比べる期間を決められない
      (getPreviousMonthSummary が空を返す)。見出しを書けない空の列を
      残さず、比べる 3 列ごと出さない (@see MonthlyController::report)。 --}}
-<?php $amount_columns = sizeof($comparisons) + 1; ?>
+<?php
+    $amount_columns = sizeof($comparisons) + 1;
+
+    // 当月を見ているときは、比べる月も今日と同じ日で切っている
+    // (getPreviousMonthSummary)。書かないと、その月の月別集計と数字が合わず
+    // 間違って見える。
+    //
+    // 以前は見出しの 1 つずつに「6日まで」と添えていたが、3 列続けて同じ
+    // 文言が並び、表の頭がうるさかった。表の下に 1 度だけ、切った期間を
+    // 日付で書く (9/1〜9/6・10/1〜10/6)。「9月・10月は6日まで」と文で
+    // 書くより、日別集計で開き直すときの範囲がそのまま読める。切った日は
+    // 月によって違うことがある (今日が 30 日なら 1 月は 1/1〜1/30) ので、
+    // 欄ごとの実際の期間を出す。丸ごとの月は書かない。
+    $cut_day_note = implode('・', array_map(
+        fn($comparison) => Html::shortDateRange($comparison['period']['previous_begin_date'], $comparison['period']['previous_end_date']),
+        array_values(array_filter($comparisons, fn($comparison) => $comparison['cut_day']))
+    ));
+?>
 @if ($summary['cost_size'][App\Models\ActivityCategory::COST_TYPE_VARIABLE] || $summary['cost_size'][App\Models\ActivityCategory::COST_TYPE_CONSTANT])
     <div id="tab-container">
         <table class="table table-hover table-bordered table-highlight" id="table-selector">
@@ -39,16 +56,9 @@
                     <th class="text-center">収支タイプ</th>
                     <th class="text-center">大項目</th>
                     <th class="text-center">小項目</th>
-                    {{-- 当月は比べる月も今日と同じ日で切っている
-                         (getPreviousMonthSummary)。見出しに書かないと、その月の
-                         月別集計と数字が合わず、間違っているように見える。 --}}
+                    {{-- 今日で切った日は表の下にまとめて書く ($cut_day_note)。 --}}
                     @foreach ($comparisons as $comparison)
-                        <th class="text-center">
-                            {{Html::monthLabel($comparison['month']) ?? Html::shortDateRange($comparison['period']['previous_begin_date'], $comparison['period']['previous_end_date'])}}
-                            @if ($comparison['cut_day'])
-                                <span class="note d-block">{{$comparison['cut_day']}}日まで</span>
-                            @endif
-                        </th>
+                        <th class="text-center">{{Html::monthLabel($comparison['month']) ?? Html::shortDateRange($comparison['period']['previous_begin_date'], $comparison['period']['previous_end_date'])}}</th>
                     @endforeach
                     <th class="text-center">{{Html::monthLabel($current_month) ?? ($current_range ? Html::shortDateRange($current_range->begin_date, $current_range->end_date) : '期間合計')}}</th>
                 </tr>
@@ -128,6 +138,11 @@
             </tfoot>
         </table>
     </div>
+    {{-- 表の外に置く。#tab-container の中は fixTableHeader が表を複製して
+         重ねるため、中に置くと複製の下に隠れる。 --}}
+    @if ($cut_day_note)
+        <p class="note cut-day-note">{{$cut_day_note}} の額です。今日までの今月と比べるため、日を揃えています。</p>
+    @endif
 @else
     <p>データがありません。</p>
 @endif

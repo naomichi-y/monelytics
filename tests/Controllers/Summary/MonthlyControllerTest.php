@@ -54,6 +54,43 @@ class MonthlyControllerTest extends TestCase {
     }
 
     /**
+     * 今日で切った期間は表の下に 1 度だけ、日付で書く (9/1〜9/6・10/1〜10/6)。
+     * 見出しごとに「N日まで」と添えると、同じ文言が 3 列続く。
+     */
+    public function testCutDayIsNotedOnceBelowTheTable()
+    {
+        $this->login();
+        $html = $this->call('GET', '/summary/monthly/report', ['date_month' => date('Y-m')])->getContent();
+
+        preg_match('#<thead>(.*?)</thead>#s', $html, $matches);
+        $this->assertStringNotContainsString('日まで', $matches[1]);
+
+        $cut = [];
+
+        foreach ([3, 2, 1] as $months) {
+            $begin = strtotime(date('Y-m-01') . ' -' . $months . ' months');
+            $day = min((int) date('j'), (int) date('t', $begin));
+
+            if ($day < (int) date('t', $begin)) {
+                $month = (int) date('n', $begin);
+                $cut[] = $day === 1 ? $month . '/1' : $month . '/1〜' . $month . '/' . $day;
+            }
+        }
+
+        if (!$cut) {
+            // 月末に走らせると、どの月も丸ごとになって書くことがない。
+            $this->assertStringNotContainsString('cut-day-note', $html);
+            return;
+        }
+
+        $expected = implode('・', $cut);
+
+        $this->assertSame(1, substr_count($html, 'cut-day-note'));
+        $this->assertStringContainsString($expected . ' の額です。', $html);
+        $this->assertGreaterThan(strpos($html, '</table>'), strpos($html, 'cut-day-note'), '表の下にない');
+    }
+
+    /**
      * 日付範囲でも 4 つの期間を並べる。範囲を月単位でずらした期間で、
      * 見出しには期間そのものを書く。
      */
