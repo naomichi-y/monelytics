@@ -73,9 +73,34 @@ class DailyControllerTest extends TestCase {
     }
 
     /**
+     * 一覧の下の件数は、絞り込みに当たった全件を出す。
+     *
+     * 隣に並ぶ合計金額が全ページ分なので、件数だけがこのページの行数だと
+     * 2 つの数字の範囲が食い違う。1 ページに収まらない件数で確かめないと、
+     * どちらを出していても同じ数になって見分けられない。
+     */
+    public function testIndexShowsTotalCountAcrossPages()
+    {
+        $this->login();
+
+        // 初期データの行を数に入れないよう、この試験だけの場所で絞る。
+        $location = 'total-count-test';
+        $count = DailyPaginateCondition::DEFAULT_LIMIT + 1;
+        $this->createActivities($count, ['location' => $location]);
+
+        $content = $this->call('GET', '/summary/daily', ['location' => $location])
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('件数: ' . number_format($count) . '件', $content);
+
+        $this->logout();
+    }
+
+    /**
      * 1 ページに収まらない件数にするための埋め草。
      */
-    private function createActivities(int $count): void
+    private function createActivities(int $count, array $attributes = []): void
     {
         for ($i = 0; $i < $count; $i++) {
             Activity::create([
@@ -85,7 +110,7 @@ class DailyControllerTest extends TestCase {
                 'amount' => -100,
                 'credit_flag' => Activity::CREDIT_FLAG_UNUSE,
                 'special_flag' => Activity::SPECIAL_FLAG_UNUSE,
-            ]);
+            ] + $attributes);
         }
     }
 }
