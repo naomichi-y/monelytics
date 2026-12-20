@@ -195,6 +195,15 @@
                 @endforeach
             </tbody>
         </table>
+        {{-- 件数は絞り込みに当たった全件 (total)。このページに並んでいる行数
+             (count) ではない。隣の合計金額が全ページ分なので、範囲を揃えないと
+             「50 件で合計がこの額」と読まれ、1 件あたりの額が合わなく見える。
+
+             合計金額とは行を分ける。1 行に並べると 2 つの数字が続けて読め、
+             どこまでが件数なのかが見分けにくかった。 --}}
+        <div class="text-end">
+            件数: {{number_format($activities->total())}}件
+        </div>
         <div class="text-end">
             合計金額: {!! Html::amount($activities->total_amount) !!}
         </div>
