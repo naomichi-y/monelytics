@@ -657,8 +657,17 @@ test.describe('集計', () => {
       const overflow = await input.evaluate((node) => node.scrollWidth - node.clientWidth);
       expect(overflow).toBe(0);
 
-      const inputBox = await input.boundingBox();
-      const unitBox = await input.locator('xpath=following-sibling::*[1]').boundingBox();
+      // 2 つの位置は 1 回の evaluate で同じ瞬間に測る。モーダルは開くときに
+      // 上から滑り降りてくる (.modal.fade の transform)。boundingBox() を
+      // 2 回続けて呼ぶと、その間にモーダルが動いた分だけ縦位置がずれ、
+      // 横に並んでいるのに 1px 前後の差で落ちることがあった。
+      const [inputBox, unitBox] = await input.evaluate((node) => {
+        const rect = (element) => {
+          const { x, y, width } = element.getBoundingClientRect();
+          return { x, y, width };
+        };
+        return [rect(node), rect(node.nextElementSibling)];
+      });
       expect(unitBox.y).toBe(inputBox.y);
       expect(unitBox.x).toBeGreaterThanOrEqual(inputBox.x + inputBox.width - 1);
     }
